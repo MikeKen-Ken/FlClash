@@ -78,15 +78,15 @@ Future<Profile> importAndActivateRuntimeYaml({
   );
   final bytes = Uint8List.fromList(utf8.encode(validatedText));
 
-  final owned = ownedProfileId == null
-      ? null
-      : profiles.getProfile(ownedProfileId);
+  Profile? owned;
+  if (ownedProfileId != null) {
+    owned = profiles.getProfile(ownedProfileId);
+  }
   Profile? reusableOwned;
   if (owned != null && owned.type == ProfileType.file) {
     reusableOwned = owned;
   }
-  final target =
-      reusableOwned ?? Profile.normal(label: 'clash-runtime.yaml');
+  final target = reusableOwned ?? Profile.normal(label: 'clash-runtime.yaml');
 
   final targetPath = await resolveProfilePath(target.id);
   final targetFile = File(targetPath);
@@ -310,5 +310,6 @@ class DiySyncActionNotifier extends Notifier<bool> {
   }
 }
 
-final diySyncActionProvider =
-    NotifierProvider<DiySyncActionNotifier, bool>(DiySyncActionNotifier.new);
+final diySyncActionProvider = NotifierProvider<DiySyncActionNotifier, bool>(
+  DiySyncActionNotifier.new,
+);

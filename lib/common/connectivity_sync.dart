@@ -149,9 +149,7 @@ StatsDataMap addStatsData(StatsDataMap target, StatsDataMap source) {
   }
   for (final entry in source.entries) {
     final existing = combined[entry.key];
-    final days = existing != null
-        ? Map<String, DayConnectivityCounts>.from(existing.days)
-        : <String, DayConnectivityCounts>{};
+    final days = <String, DayConnectivityCounts>{...?existing?.days};
     for (final dayEntry in entry.value.days.entries) {
       final prev = days[dayEntry.key] ?? const DayConnectivityCounts();
       final src = dayEntry.value;
@@ -198,10 +196,9 @@ Future<ConnectivitySyncState> loadConnectivitySyncState(
         final candidate = ConnectivitySyncState.fromJson(
           Map<String, dynamic>.from(decoded),
         );
-        final validVersion =
-            candidate.v == 1 ||
-            candidate.v == connectivitySyncProtocolVersion;
-        if (validVersion && isValidSyncDeviceId(candidate.deviceId)) {
+        final isV1 = candidate.v == 1;
+        final isV2 = candidate.v == connectivitySyncProtocolVersion;
+        if ((isV1 || isV2) && isValidSyncDeviceId(candidate.deviceId)) {
           parsed = candidate;
         }
       }
@@ -443,9 +440,10 @@ Future<void> resetConnectivityStats(
   final baseClearAll = mergeClearAll([state.clearAll, embedded.clearAll]);
   final targetName = proxyName?.trim();
   final nextData = Map<String, ProxyConnectivityEntry>.from(localStats.data);
-  final baseOthers = localStats.rawSync != null
-      ? embedded.lastOthers
-      : state.lastOthers;
+  var baseOthers = state.lastOthers;
+  if (localStats.rawSync != null) {
+    baseOthers = embedded.lastOthers;
+  }
   var nextOthers = Map<String, ProxyConnectivityEntry>.from(baseOthers);
   var nextResets = activeResets;
   var nextClearAll = baseClearAll;
