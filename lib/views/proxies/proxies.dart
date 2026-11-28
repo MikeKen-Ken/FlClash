@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -37,8 +39,9 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
 
   List<PopupMenuItem> _buildMenuItems(
     BuildContext context,
-    ProxiesStyleProps style,
-  ) {
+    ProxiesStyleProps style, {
+    required bool connectivitySortEnabled,
+  }) {
     final appLocalizations = context.appLocalizations;
     return [
       _optionsMenuItem(
@@ -110,6 +113,29 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               state.copyWith(hideTimeoutProxies: !state.hideTimeoutProxies),
         ),
       ),
+      PopupMenuItem(
+        glyph: AppGlyphs.target,
+        label: 'Connectivity score',
+        checked: connectivitySortEnabled,
+        onPressed: () {
+          final next = !connectivitySortEnabled;
+          unawaited(
+            ref.read(connectivitySortEnabledProvider.notifier).setEnabled(next),
+          );
+          if (next) {
+            final stats =
+                ref.read(connectivityStatsProvider).asData?.value ??
+                ConnectivityStatsFile.empty;
+            unawaited(
+              syncLiveConnectivityOrderToCore(
+                ref.read(coreHandlerProvider),
+                ref.read(groupsProvider),
+                stats,
+              ),
+            );
+          }
+        },
+      ),
     ];
   }
 
@@ -153,6 +179,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
   @override
   Widget build(BuildContext context) {
     final style = ref.watch(proxiesStyleSettingProvider);
+    final connectivitySortEnabled = ref.watch(connectivitySortEnabledProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final picker = widget.picker;
     final primaryAction = _buildPrimaryAction();
@@ -171,7 +198,13 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
             tooltip: context.appLocalizations.scrollToSelected,
           ),
       ],
-      menuItems: picker ? const [] : _buildMenuItems(context, style),
+      menuItems: picker
+          ? const []
+          : _buildMenuItems(
+              context,
+              style,
+              connectivitySortEnabled: connectivitySortEnabled,
+            ),
       title: context.appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),
       body: switch (style.type) {

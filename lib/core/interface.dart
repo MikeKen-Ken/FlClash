@@ -5,6 +5,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
 import 'desktop/model.dart';
+import 'diy_models.dart';
 import 'method.dart';
 import 'spill.dart';
 
@@ -187,6 +188,59 @@ abstract class CoreHandlerInterface {
       CoreMethod.proxySelect,
       _model(ChangeProxyResult.fromJson),
       arguments: params.toJson(),
+    );
+  }
+
+  Future<ChangeProxyResult> forceChangeProxy(ChangeProxyParams params) {
+    return _query(
+      CoreMethod.proxySelect,
+      _model(ChangeProxyResult.fromJson),
+      arguments: {...params.toJson(), 'force': true},
+    );
+  }
+
+  Future<void> reorderGroupProxies({
+    required String groupName,
+    required List<String> proxies,
+  }) {
+    return _command(
+      CoreMethod.groupReorder,
+      arguments: {'group-name': groupName, 'proxies': proxies},
+    );
+  }
+
+  Future<void> applyRulesOnly({String? path, String? payload}) {
+    return _command(
+      CoreMethod.rulesApplyOnly,
+      arguments: {
+        if (path != null) 'path': path,
+        if (payload != null) 'payload': payload,
+      },
+    );
+  }
+
+  Future<NetworkRecoveryReport> getNetworkStatus() {
+    return _query(
+      CoreMethod.networkStatus,
+      _model(NetworkRecoveryReport.fromJson),
+    );
+  }
+
+  Future<NetworkRecoveryMetrics> getNetworkDiagnostics() {
+    return _query(
+      CoreMethod.networkDiagnostics,
+      _model(NetworkRecoveryMetrics.fromJson),
+    );
+  }
+
+  Future<NetworkRecoveryReport> recoverNetwork({
+    required String kind,
+    String reason = '',
+  }) {
+    return _query(
+      CoreMethod.networkRecover,
+      _model(NetworkRecoveryReport.fromJson),
+      arguments: {'kind': kind, if (reason.isNotEmpty) 'reason': reason},
     );
   }
 

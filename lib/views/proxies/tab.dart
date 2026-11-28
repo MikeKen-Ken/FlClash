@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'card.dart';
 import 'common.dart';
 import 'group_tabs.dart';
+import 'region_bar.dart';
 
 class ProxiesTabView extends ConsumerStatefulWidget {
   const ProxiesTabView({super.key});
@@ -252,8 +253,25 @@ class ProxyGroupView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final proxies = group.all;
-    return Scrollbar(
+    final connectivitySortEnabled = ref.watch(connectivitySortEnabledProvider);
+    final stats =
+        ref.watch(connectivityStatsProvider).asData?.value ??
+        ConnectivityStatsFile.empty;
+    final orderedProxies = applyConnectivityOrderToGroup(
+      group,
+      stats,
+      enabled: connectivitySortEnabled,
+    );
+    final regionFlags = extractGroupRegionFlags(orderedProxies);
+    final selectedRegion = ref.watch(
+      selectedRegionByGroupProvider.select((state) => state[group.name]),
+    );
+    final effectiveRegion =
+        selectedRegion != null && regionFlags.contains(selectedRegion)
+        ? selectedRegion
+        : null;
+    final proxies = filterProxiesByRegion(orderedProxies, effectiveRegion);
+    final grid = Scrollbar(
       controller: controller,
       thumbVisibility: true,
       child: ArrivalCacheExtentBuilder(
@@ -287,6 +305,21 @@ class ProxyGroupView extends ConsumerWidget {
           },
         ),
       ),
+    );
+    if (regionFlags.length < 2) {
+      return grid;
+    }
+    return Column(
+      children: [
+        ProxyRegionBar(
+          flags: regionFlags,
+          selectedFlag: effectiveRegion,
+          onSelected: (flag) => ref
+              .read(selectedRegionByGroupProvider.notifier)
+              .select(group.name, flag),
+        ),
+        Expanded(child: grid),
+      ],
     );
   }
 }

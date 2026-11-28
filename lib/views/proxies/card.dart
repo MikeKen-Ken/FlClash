@@ -13,10 +13,37 @@ void selectGroupProxy(
   required String groupName,
   required GroupType groupType,
   required String proxyName,
+  Proxy? proxy,
+  String? testUrl,
+  bool allowSingleTapUnpin = false,
+  PinnedTapTracker? tapTracker,
 }) {
   final isComputedSelected = groupType.isComputedSelected;
   if (isComputedSelected || groupType == GroupType.Selector) {
     final currentProxyName = ref.read(proxyNameProvider(groupName));
+    if (isComputedSelected && !allowSingleTapUnpin && proxy != null) {
+      final isPinned = currentProxyName == proxyName;
+      final outcome = (tapTracker ?? defaultPinnedTapTracker).handleTap(
+        groupName: groupName,
+        proxyName: proxyName,
+        isPinned: isPinned,
+      );
+      switch (outcome) {
+        case PinnedTapOutcome.pin:
+          ref
+              .read(proxiesActionProvider.notifier)
+              .changeProxyDebounce(groupName, proxyName);
+        case PinnedTapOutcome.testDelay:
+          ref
+              .read(proxiesActionProvider.notifier)
+              .proxyDelayTest(proxy, testUrl);
+        case PinnedTapOutcome.unpin:
+          ref
+              .read(proxiesActionProvider.notifier)
+              .changeProxyDebounce(groupName, '');
+      }
+      return;
+    }
     final nextProxyName = switch (isComputedSelected) {
       true => currentProxyName == proxyName ? '' : proxyName,
       false => proxyName,
@@ -82,12 +109,15 @@ class ProxyCard extends ConsumerWidget {
     }
   }
 
-  void _handleSelect(WidgetRef ref) {
+  void _handleSelect(WidgetRef ref, {bool allowSingleTapUnpin = false}) {
     selectGroupProxy(
       ref,
       groupName: groupName,
       groupType: groupType,
       proxyName: proxy.name,
+      proxy: proxy,
+      testUrl: testUrl,
+      allowSingleTapUnpin: allowSingleTapUnpin,
     );
   }
 
@@ -117,7 +147,7 @@ class ProxyCard extends ConsumerWidget {
           glyph: AppGlyphs.pin,
           label: appLocalizations.preferred,
           checked: pinned,
-          onPressed: () => _handleSelect(ref),
+          onPressed: () => _handleSelect(ref, allowSingleTapUnpin: true),
         ),
       if (addable)
         PopupMenuItem(
