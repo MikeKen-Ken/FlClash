@@ -39,7 +39,7 @@ class _FakeWebDav implements WebDavTransferClient {
     String contentType = 'application/octet-stream',
   }) async {
     if (failPutPaths.contains(path)) {
-      throw const DAVException(method: 'PUT', path: path, statusCode: 503);
+      throw DAVException(method: 'PUT', path: path, statusCode: 503);
     }
     files[path] = Uint8List.fromList(bytes);
   }
@@ -211,15 +211,15 @@ void main() {
     client.failPutPaths.add(path);
 
     const resetGen = ResetGeneration(counter: 1, deviceId: 'peer-1');
-    final peerSnap = DeviceSnapshot(
+    const peerSnap = DeviceSnapshot(
       v: 2,
       deviceId: 'peer-1',
       revision: 2,
       slot: 0,
       updatedAt: 1000,
-      resets: const {},
-      generations: const {},
-      data: const {},
+      resets: {},
+      generations: {},
+      data: {},
       clearAll: resetGen,
     );
     client.files['clash-connectivity-sync/v2/devices/peer-1-0.json'] =

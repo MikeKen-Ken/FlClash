@@ -35,12 +35,12 @@ void main() {
       final rootDir = await Directory.systemTemp.createTemp('diy_sync_');
       addTearDown(() => rootDir.delete(recursive: true));
 
-      final userSub = Profile(
+      const userSub = Profile(
         id: 100,
         type: ProfileType.url,
         label: 'clash-runtime.yaml',
         url: 'https://example.com/sub',
-        autoUpdateDuration: const Duration(hours: 12),
+        autoUpdateDuration: Duration(hours: 12),
       );
       final profiles = <Profile>[userSub];
       int? currentId = userSub.id;
