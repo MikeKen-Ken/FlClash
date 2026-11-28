@@ -91,82 +91,6 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         : [];
   }
 
-  Future<void> _mergeProfiles() async {
-    final notifier = ref.read(diyProfilesActionProvider.notifier);
-    final res = await globalState.loadingRun<MergeProfileResult>(
-      notifier.mergeSelectedProfiles,
-      tag: LoadingTag.profiles,
-      title: 'Merge subscriptions',
-    );
-    if (res == null) return;
-    final msg =
-        'Merged ${res.proxyCount} proxies from ${res.sourceCount} '
-        'subscriptions (dropped ${res.droppedCount}).';
-    unawaited(
-      dialogs.showAlert(
-        title: 'Merge subscriptions',
-        message: TextSpan(text: msg),
-      ),
-    );
-  }
-
-  Future<void> _updateAllAndMerge() async {
-    final notifier = ref.read(diyProfilesActionProvider.notifier);
-    final res = await globalState.loadingRun<MergeProfileResult>(
-      notifier.updateAllRemoteAndMerge,
-      tag: LoadingTag.profiles,
-      title: 'Update all & merge',
-    );
-    if (res == null) return;
-    final msg =
-        'Updated & merged ${res.proxyCount} proxies '
-        '(dropped ${res.droppedCount}).';
-    unawaited(
-      dialogs.showAlert(
-        title: 'Update all & merge',
-        message: TextSpan(text: msg),
-      ),
-    );
-  }
-
-  List<PopupMenuItem> _buildMenuItems(GlobalUpdateSettings globalUpdate) {
-    final globalNotifier = ref.read(globalUpdateSettingsProvider.notifier);
-    return [
-      PopupMenuItem(
-        glyph: AppGlyphs.puzzle,
-        label: 'Merge subscriptions',
-        onPressed: _mergeProfiles,
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.sync,
-        label: 'Update all & merge',
-        onPressed: _updateAllAndMerge,
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.clock,
-        label: 'Global auto-update',
-        checked: globalUpdate.enabled,
-        onPressed: () {
-          unawaited(globalNotifier.setSettings(enabled: !globalUpdate.enabled));
-        },
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.sliders,
-        label: 'Global update interval',
-        subItems: [
-          for (final hours in globalUpdateIntervalOptions)
-            PopupMenuItem(
-              label: '${hours}h',
-              checked: globalUpdate.hours == hours,
-              onPressed: () {
-                unawaited(globalNotifier.setSettings(hours: hours));
-              },
-            ),
-        ],
-      ),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     return Consumer(
@@ -174,16 +98,12 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final appLocalizations = context.appLocalizations;
         final isLoading = ref.watch(loadingProvider(LoadingTag.profiles));
         final state = ref.watch(profilesStateProvider);
-        final globalUpdate = ref.watch(globalUpdateSettingsProvider);
         final spacing = cardSpacingOf(context, ref.watch(viewModeProvider));
         final picker = widget.picker;
         return Scaffold(
           isLoading: isLoading,
           title: appLocalizations.profiles,
           iconActions: picker ? const [] : _buildActions(state.profiles),
-          menuItems: picker || state.profiles.isEmpty
-              ? const []
-              : _buildMenuItems(globalUpdate),
           actions: state.profiles.isEmpty || picker
               ? null
               : [

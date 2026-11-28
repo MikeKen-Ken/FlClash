@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class DelayConcurrencyNotifier extends Notifier<int> {
+  var _mutated = false;
+
   @override
   int build() {
+    _mutated = false;
     unawaited(_restore());
     return defaultDelayConcurrencyPreset;
   }
@@ -14,6 +17,7 @@ class DelayConcurrencyNotifier extends Notifier<int> {
   Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
       final saved = prefs.getInt(delayConcurrencyPrefKey);
       if (saved != null && delayConcurrencyPresets.contains(saved)) {
         state = saved;
@@ -25,6 +29,7 @@ class DelayConcurrencyNotifier extends Notifier<int> {
 
   Future<void> setConcurrency(int value) async {
     if (!delayConcurrencyPresets.contains(value)) return;
+    _mutated = true;
     state = value;
     try {
       final prefs = await SharedPreferences.getInstance();

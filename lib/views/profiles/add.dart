@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/pages/scan.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -124,9 +126,50 @@ class AddProfileMenu extends ConsumerWidget {
     );
   }
 
+  Future<void> _mergeProfiles(WidgetRef ref) async {
+    final notifier = ref.read(diyProfilesActionProvider.notifier);
+    final res = await globalState.loadingRun<MergeProfileResult>(
+      notifier.mergeSelectedProfiles,
+      tag: LoadingTag.profiles,
+      title: 'Merge subscriptions',
+    );
+    if (res == null) return;
+    final msg =
+        'Merged ${res.proxyCount} proxies from ${res.sourceCount} '
+        'subscriptions (dropped ${res.droppedCount}).';
+    unawaited(
+      dialogs.showAlert(
+        title: 'Merge subscriptions',
+        message: TextSpan(text: msg),
+      ),
+    );
+  }
+
+  Future<void> _updateAllAndMerge(WidgetRef ref) async {
+    final notifier = ref.read(diyProfilesActionProvider.notifier);
+    final res = await globalState.loadingRun<MergeProfileResult>(
+      notifier.updateAllRemoteAndMerge,
+      tag: LoadingTag.profiles,
+      title: 'Update all & merge',
+    );
+    if (res == null) return;
+    final msg =
+        'Updated & merged ${res.proxyCount} proxies '
+        '(dropped ${res.droppedCount}).';
+    unawaited(
+      dialogs.showAlert(
+        title: 'Update all & merge',
+        message: TextSpan(text: msg),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    final hasProfiles = ref.watch(profilesProvider).isNotEmpty;
+    final globalUpdate = ref.watch(globalUpdateSettingsProvider);
+    final globalNotifier = ref.read(globalUpdateSettingsProvider.notifier);
     return PopupAnchor(
       targetBuilder: builder,
       popupBuilder: (_) => PopupMenu(
@@ -158,6 +201,46 @@ class AddProfileMenu extends ConsumerWidget {
             label: appLocalizations.customProfile,
             onPressed: () => _toAddCustom(context, ref),
           ),
+          if (hasProfiles) ...[
+            PopupMenuItem(
+              section: const PopupMenuSection(),
+              glyph: AppGlyphs.puzzle,
+              label: 'Merge subscriptions',
+              onPressed: () {
+                unawaited(_mergeProfiles(ref));
+              },
+            ),
+            PopupMenuItem(
+              glyph: AppGlyphs.sync,
+              label: 'Update all & merge',
+              onPressed: () {
+                unawaited(_updateAllAndMerge(ref));
+              },
+            ),
+            PopupMenuItem(
+              glyph: AppGlyphs.clock,
+              label: 'Global auto-update',
+              checked: globalUpdate.enabled,
+              onPressed: () {
+                final nextEnabled = !globalUpdate.enabled;
+                unawaited(globalNotifier.setSettings(enabled: nextEnabled));
+              },
+            ),
+            PopupMenuItem(
+              glyph: AppGlyphs.sliders,
+              label: 'Global update interval',
+              subItems: [
+                for (final hours in globalUpdateIntervalOptions)
+                  PopupMenuItem(
+                    label: '${hours}h',
+                    checked: globalUpdate.hours == hours,
+                    onPressed: () {
+                      unawaited(globalNotifier.setSettings(hours: hours));
+                    },
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

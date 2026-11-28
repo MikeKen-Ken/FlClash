@@ -11,8 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MergeInclusionNotifier extends Notifier<Map<int, bool>> {
+  var _mutated = false;
+
   @override
   Map<int, bool> build() {
+    _mutated = false;
     unawaited(_restore());
     return const {};
   }
@@ -20,6 +23,7 @@ class MergeInclusionNotifier extends Notifier<Map<int, bool>> {
   Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
       final raw = prefs.getString(mergeInclusionPrefKey);
       if (raw == null || raw.isEmpty) return;
       final decoded = json.decode(raw);
@@ -52,6 +56,7 @@ class MergeInclusionNotifier extends Notifier<Map<int, bool>> {
   bool isIncluded(int profileId) => state[profileId] != false;
 
   Future<void> setIncluded(int profileId, bool included) async {
+    _mutated = true;
     final next = <int, bool>{...state, profileId: included};
     state = next;
     await _persist(next);
@@ -84,8 +89,11 @@ class GlobalUpdateSettings {
 }
 
 class GlobalUpdateSettingsNotifier extends Notifier<GlobalUpdateSettings> {
+  var _mutated = false;
+
   @override
   GlobalUpdateSettings build() {
+    _mutated = false;
     unawaited(_restore());
     return const GlobalUpdateSettings();
   }
@@ -93,6 +101,7 @@ class GlobalUpdateSettingsNotifier extends Notifier<GlobalUpdateSettings> {
   Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
       final enabled = prefs.getBool(globalUpdateEnabledPrefKey) ?? false;
       final rawHours =
           prefs.getInt(globalUpdateHoursPrefKey) ?? defaultGlobalUpdateHours;
@@ -106,6 +115,7 @@ class GlobalUpdateSettingsNotifier extends Notifier<GlobalUpdateSettings> {
   }
 
   Future<void> setSettings({bool? enabled, int? hours}) async {
+    _mutated = true;
     final next = GlobalUpdateSettings(
       enabled: enabled ?? state.enabled,
       hours: normalizeGlobalUpdateHours(hours ?? state.hours),

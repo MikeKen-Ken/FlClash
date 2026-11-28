@@ -144,14 +144,18 @@ Future<Profile> importAndActivateRuntimeYaml({
 
 class RuntimeYamlAutoIntervalNotifier
     extends Notifier<RuntimeYamlAutoDownloadInterval> {
+  var _mutated = false;
+
   @override
   RuntimeYamlAutoDownloadInterval build() {
+    _mutated = false;
     unawaited(_restore());
     return RuntimeYamlAutoDownloadInterval.off;
   }
 
   Future<void> _restore() async {
     final raw = await _readStringPref(runtimeYamlAutoIntervalPrefKey);
+    if (!ref.mounted || _mutated) return;
     final restored = RuntimeYamlAutoDownloadInterval.fromStorage(raw);
     if (state != restored) {
       state = restored;
@@ -159,6 +163,7 @@ class RuntimeYamlAutoIntervalNotifier
   }
 
   Future<void> setInterval(RuntimeYamlAutoDownloadInterval value) async {
+    _mutated = true;
     state = value;
     await _writeStringPref(runtimeYamlAutoIntervalPrefKey, value.storageKey);
   }

@@ -60,8 +60,11 @@ class PinnedTapTracker {
 final defaultPinnedTapTracker = PinnedTapTracker();
 
 class ConnectivitySortEnabledNotifier extends Notifier<bool> {
+  var _mutated = false;
+
   @override
   bool build() {
+    _mutated = false;
     unawaited(_restore());
     return false;
   }
@@ -69,6 +72,7 @@ class ConnectivitySortEnabledNotifier extends Notifier<bool> {
   Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
       final saved = prefs.getBool(_connectivitySortPrefKey);
       if (saved != null && state != saved) {
         state = saved;
@@ -79,6 +83,7 @@ class ConnectivitySortEnabledNotifier extends Notifier<bool> {
   }
 
   Future<void> setEnabled(bool value) async {
+    _mutated = true;
     state = value;
     try {
       final prefs = await SharedPreferences.getInstance();
