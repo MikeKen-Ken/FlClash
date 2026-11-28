@@ -205,8 +205,10 @@ void main() {
     await _writeLocalStats(homeDir.path, const {});
 
     final client = _FakeWebDav();
-    final state = await loadConnectivitySyncState(homeDir.path, now: now);
-    final fileName = snapshotFileName(state.deviceId, 1);
+    const initialState = ConnectivitySyncState(deviceId: 'own-dev');
+    final stateFile = File(p.join(homeDir.path, connectivitySyncStateFileName));
+    await stateFile.writeAsString(json.encode(initialState.toJson()));
+    final fileName = snapshotFileName(initialState.deviceId, 1);
     final path = '$connectivitySyncRemoteDevicesDir/$fileName';
     client.failPutPaths.add(path);
 
