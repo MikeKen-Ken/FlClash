@@ -62,6 +62,11 @@ const (
 	connectionResetMethod    CoreMethod = "connection.reset"
 	dnsClearCacheMethod      CoreMethod = "dns.clearCache"
 	networkChangedMethod     CoreMethod = "network.changed"
+	networkStatusMethod      CoreMethod = "network.status"
+	networkDiagnosticsMethod CoreMethod = "network.diagnostics"
+	networkRecoverMethod     CoreMethod = "network.recover"
+	groupReorderMethod       CoreMethod = "group.reorder"
+	rulesApplyOnlyMethod     CoreMethod = "rules.applyOnly"
 
 	logStartMethod      CoreMethod = "log.start"
 	logStopMethod       CoreMethod = "log.stop"
@@ -246,6 +251,17 @@ type RuleSetInfo struct {
 type ChangeProxyParams struct {
 	GroupName string `json:"group-name"`
 	ProxyName string `json:"proxy-name"`
+	Force     bool   `json:"force,omitempty"`
+}
+
+type GroupReorderParams struct {
+	GroupName string   `json:"group-name"`
+	Proxies   []string `json:"proxies"`
+}
+
+type RulesApplyOnlyParams struct {
+	Path    string `json:"path,omitempty"`
+	Payload string `json:"payload,omitempty"`
 }
 
 type ChangeProxyResult struct {

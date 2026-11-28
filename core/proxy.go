@@ -195,7 +195,13 @@ func handleChangeProxy(params *ChangeProxyParams) *ChangeProxyResult {
 	if params.ProxyName == "" {
 		selector.ForceSet(params.ProxyName)
 	} else if err := selector.Set(params.ProxyName); err != nil {
-		return &ChangeProxyResult{Message: err.Error()}
+		if params.Force {
+			selector.ForceSet(params.ProxyName)
+		} else {
+			return &ChangeProxyResult{Message: err.Error()}
+		}
+	} else if params.Force {
+		selector.ForceSet(params.ProxyName)
 	}
 	changed := selector.Now() != before
 	refreshRouteLocked(routeUnchanged)

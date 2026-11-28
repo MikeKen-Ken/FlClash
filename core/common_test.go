@@ -197,10 +197,14 @@ func (f *fakeProxyProvider) Proxies() []constant.Proxy   { return nil }
 func (f *fakeProxyProvider) Count() int                  { return 0 }
 func (f *fakeProxyProvider) Touch()                      {}
 func (f *fakeProxyProvider) HealthCheck()                {}
-func (f *fakeProxyProvider) Version() uint32             { return 0 }
+func (f *fakeProxyProvider) HealthCheckURLUntilHealthy(string, utils.IntRanges[uint16], map[string]struct{}) bool {
+	return false
+}
+func (f *fakeProxyProvider) Version() uint32 { return 0 }
 func (f *fakeProxyProvider) RegisterHealthCheckTask(string, utils.IntRanges[uint16], string, uint) {
 }
-func (f *fakeProxyProvider) HealthCheckURL() string { return "" }
+func (f *fakeProxyProvider) RegisterHealthCheckCallback(func()) {}
+func (f *fakeProxyProvider) HealthCheckURL() string             { return "" }
 
 type fakeRuleProvider struct {
 	name    string

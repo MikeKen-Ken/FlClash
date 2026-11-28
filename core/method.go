@@ -227,6 +227,11 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	connectionResetMethod:    action(handleResetConnections),
 	dnsClearCacheMethod:      action(handleClearDnsCache),
 	networkChangedMethod:     action(handleNetworkChanged),
+	networkStatusMethod:      withoutArguments(handleNetworkStatus),
+	networkDiagnosticsMethod: withoutArguments(handleNetworkDiagnostics),
+	networkRecoverMethod:     withArguments(handleNetworkRecover),
+	groupReorderMethod:       command(handleGroupReorder),
+	rulesApplyOnlyMethod:     command(handleRulesApplyOnly),
 
 	logStartMethod:      action(handleStartLog),
 	logStopMethod:       action(handleStopLog),
