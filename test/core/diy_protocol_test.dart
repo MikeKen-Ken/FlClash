@@ -1,3 +1,4 @@
+import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/diy_models.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';

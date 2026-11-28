@@ -212,10 +212,7 @@ abstract class CoreHandlerInterface {
   Future<void> applyRulesOnly({String? path, String? payload}) {
     return _command(
       CoreMethod.rulesApplyOnly,
-      arguments: {
-        if (path != null) 'path': path,
-        if (payload != null) 'payload': payload,
-      },
+      arguments: {'path': ?path, 'payload': ?payload},
     );
   }
 
