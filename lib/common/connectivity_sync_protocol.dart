@@ -474,10 +474,7 @@ DeviceSnapshot? selectNewestCompleteSnapshot(List<DeviceSnapshot?> candidates) {
   return best;
 }
 
-ResetWatermarks generationsForStats(
-  StatsDataMap data,
-  ResetWatermarks resets,
-) {
+ResetWatermarks generationsForStats(StatsDataMap data, ResetWatermarks resets) {
   final result = <String, ResetGeneration>{};
   for (final name in data.keys) {
     final gen = resets[name];

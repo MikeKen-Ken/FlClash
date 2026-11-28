@@ -45,10 +45,10 @@ String _deviceLabel(String name, String deviceId) {
 }
 
 String defaultSyncDeviceLabel() {
-  final host =
-      Platform.environment['COMPUTERNAME'] ??
-      Platform.environment['HOSTNAME'] ??
-      '';
+  var host = Platform.environment['COMPUTERNAME'] ?? '';
+  if (host.isEmpty) {
+    host = Platform.environment['HOSTNAME'] ?? '';
+  }
   final trimmedHost = host.trim();
   final osLabel = switch (Platform.operatingSystem) {
     'windows' => 'Windows',
@@ -130,8 +130,13 @@ StatsDataMap subtractStatsData(StatsDataMap current, StatsDataMap imported) {
 }
 
 int _cappedAdd(int a, int b) {
-  final sum = math.max(0, a) + math.max(0, b);
-  return math.min(sum, connectivitySyncMaxSafeCount);
+  final safeA = a > 0 ? a : 0;
+  final safeB = b > 0 ? b : 0;
+  final sum = safeA + safeB;
+  if (sum > connectivitySyncMaxSafeCount) {
+    return connectivitySyncMaxSafeCount;
+  }
+  return sum;
 }
 
 StatsDataMap addStatsData(StatsDataMap target, StatsDataMap source) {
@@ -173,9 +178,8 @@ Future<void> _atomicWriteJson(
 ) async {
   final file = File(filePath);
   await file.parent.create(recursive: true);
-  final tmpFile = File(
-    '$filePath.tmp.${DateTime.now().microsecondsSinceEpoch}',
-  );
+  final ts = DateTime.now().microsecondsSinceEpoch;
+  final tmpFile = File('$filePath.tmp.$ts');
   await tmpFile.writeAsString(json.encode(payload), flush: true);
   await tmpFile.rename(filePath);
 }
@@ -219,10 +223,8 @@ Future<ConnectivitySyncState> loadConnectivitySyncState(
 }
 
 Future<void> _saveSyncState(String homeDir, ConnectivitySyncState state) {
-  return _atomicWriteJson(
-    p.join(homeDir, connectivitySyncStateFileName),
-    state.toJson(),
-  );
+  final statePath = p.join(homeDir, connectivitySyncStateFileName);
+  return _atomicWriteJson(statePath, state.toJson());
 }
 
 Future<ConnectivitySyncResult> syncConnectivityStats({
@@ -298,9 +300,10 @@ Future<ConnectivitySyncResult> syncConnectivityStats({
     if (newest != null) {
       newestByDevice[entry.key] = newest;
     } else {
-      final label = entry.key == state.deviceId
-          ? 'This device'
-          : _deviceLabel('', entry.key);
+      var label = _deviceLabel('', entry.key);
+      if (entry.key == state.deviceId) {
+        label = 'This device';
+      }
       skipped.add('$label: ${skipReason ?? 'incomplete snapshot'}');
     }
   }
@@ -338,9 +341,10 @@ Future<ConnectivitySyncResult> syncConnectivityStats({
   remoteOthers = pruneStatsData(remoteOthers, now: now);
 
   var localData = pruneStatsData(localStats.data, now: now);
-  var baseline = localStats.rawSync != null
-      ? pruneStatsData(embedded.lastOthers, now: now)
-      : state.lastOthers;
+  var baseline = state.lastOthers;
+  if (localStats.rawSync != null) {
+    baseline = pruneStatsData(embedded.lastOthers, now: now);
+  }
   if (activeClearAll.compareTo(embedded.clearAll) > 0) {
     localData = <String, ProxyConnectivityEntry>{};
     baseline = <String, ProxyConnectivityEntry>{};
@@ -364,10 +368,8 @@ Future<ConnectivitySyncResult> syncConnectivityStats({
       clearAll: activeClearAll,
     ).toJson(),
   );
-  await _atomicWriteJson(
-    p.join(homeDir, connectivityStatsFileName),
-    nextLocalFile.toJson(),
-  );
+  final statsPath = p.join(homeDir, connectivityStatsFileName);
+  await _atomicWriteJson(statsPath, nextLocalFile.toJson());
 
   // Persist adopted reset watermarks before uploading so upload failure never
   // discards reset-wins state.
@@ -441,17 +443,15 @@ Future<void> resetConnectivityStats(
   final baseClearAll = mergeClearAll([state.clearAll, embedded.clearAll]);
   final targetName = proxyName?.trim();
   final nextData = Map<String, ProxyConnectivityEntry>.from(localStats.data);
-  var nextOthers = Map<String, ProxyConnectivityEntry>.from(
-    localStats.rawSync != null ? embedded.lastOthers : state.lastOthers,
-  );
+  final baseOthers = localStats.rawSync != null
+      ? embedded.lastOthers
+      : state.lastOthers;
+  var nextOthers = Map<String, ProxyConnectivityEntry>.from(baseOthers);
   var nextResets = activeResets;
   var nextClearAll = baseClearAll;
   if (targetName != null && targetName.isNotEmpty) {
-    nextResets = advanceResetWatermarks(
-      activeResets,
-      [targetName],
-      state.deviceId,
-    );
+    final targets = [targetName];
+    nextResets = advanceResetWatermarks(activeResets, targets, state.deviceId);
     nextData.remove(targetName);
     nextOthers.remove(targetName);
   } else {
@@ -468,10 +468,8 @@ Future<void> resetConnectivityStats(
       clearAll: nextClearAll,
     ).toJson(),
   );
-  await _atomicWriteJson(
-    p.join(homeDir, connectivityStatsFileName),
-    replacement.toJson(),
-  );
+  final statsPath = p.join(homeDir, connectivityStatsFileName);
+  await _atomicWriteJson(statsPath, replacement.toJson());
   state = state.copyWith(
     lastOthers: nextOthers,
     resets: nextResets,

@@ -119,75 +119,72 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
   }
 
   Future<void> _syncConnectivityOnWebDAV() async {
+    final syncNotifier = ref.read(diySyncActionProvider.notifier);
     final result = await globalState.loadingRun<ConnectivitySyncResult>(
-      () => ref.read(diySyncActionProvider.notifier).syncConnectivityStatsNow(),
+      syncNotifier.syncConnectivityStatsNow,
       tag: LoadingTag.backup_restore,
       title: 'Sync connectivity statistics',
     );
     if (result == null) return;
+    final summary =
+        'Synced ${result.proxyCount} proxies across '
+        '${result.deviceCount} devices.';
     unawaited(
       dialogs.showAlert(
         title: 'Sync connectivity statistics',
-        message: TextSpan(
-          text:
-              'Synced ${result.proxyCount} proxies across '
-              '${result.deviceCount} devices.',
-        ),
+        message: TextSpan(text: summary),
       ),
     );
   }
 
   Future<void> _clearConnectivityStats() async {
+    const prompt =
+        'Clear local connectivity statistics and record a reset watermark '
+        'for WebDAV sync?';
     final confirmed = await dialogs.showMessage(
       title: 'Clear connectivity statistics',
       destructive: true,
-      message: const TextSpan(
-        text:
-            'Clear local connectivity statistics and record a reset watermark '
-            'for WebDAV sync?',
-      ),
+      message: const TextSpan(text: prompt),
     );
     if (confirmed != true) return;
+    final syncNotifier = ref.read(diySyncActionProvider.notifier);
     await _run(
       title: 'Clear connectivity statistics',
       successMessage: 'Connectivity statistics cleared.',
       task: () async {
-        await ref
-            .read(diySyncActionProvider.notifier)
-            .clearConnectivityStatsNow();
+        await syncNotifier.clearConnectivityStatsNow();
         return true;
       },
     );
   }
 
   Future<void> _uploadRuntimeYaml() async {
+    const warning =
+        'Runtime YAML may contain sensitive server credentials. '
+        'Upload to WebDAV?';
     final confirmed = await dialogs.showMessage(
       title: 'Upload runtime YAML',
-      message: const TextSpan(
-        text:
-            'Runtime YAML may contain sensitive server credentials. '
-            'Upload to WebDAV?',
-      ),
+      message: const TextSpan(text: warning),
     );
     if (confirmed != true) return;
+    final syncNotifier = ref.read(diySyncActionProvider.notifier);
     await _run(
       title: 'Upload runtime YAML',
       successMessage: 'Runtime YAML uploaded to WebDAV.',
       task: () async {
-        await ref.read(diySyncActionProvider.notifier).uploadRuntimeYamlNow();
+        await syncNotifier.uploadRuntimeYamlNow();
         return true;
       },
     );
   }
 
   Future<void> _downloadRuntimeYaml() async {
+    final syncNotifier = ref.read(diySyncActionProvider.notifier);
     await _run(
       title: 'Download runtime YAML',
       successMessage: 'Runtime YAML downloaded and activated.',
       task: () async {
-        await ref
-            .read(diySyncActionProvider.notifier)
-            .downloadRuntimeYamlNow();
+        await syncNotifier.downloadRuntimeYamlNow();
         return true;
       },
     );
@@ -331,11 +328,10 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
                   value: runtimeInterval,
                   textBuilder: (interval) => interval.label,
                   onChanged: (value) {
-                    unawaited(
-                      ref
-                          .read(runtimeYamlAutoIntervalProvider.notifier)
-                          .setInterval(value),
+                    final notifier = ref.read(
+                      runtimeYamlAutoIntervalProvider.notifier,
                     );
+                    unawaited(notifier.setInterval(value));
                   },
                 ),
               ],

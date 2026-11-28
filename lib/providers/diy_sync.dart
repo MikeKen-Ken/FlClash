@@ -4,10 +4,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/dav_client.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef ProfilePathResolver = Future<String> Function(int profileId);
@@ -79,8 +81,10 @@ Future<Profile> importAndActivateRuntimeYaml({
   final owned = ownedProfileId == null
       ? null
       : profiles.getProfile(ownedProfileId);
-  final reusableOwned =
-      owned != null && owned.type == ProfileType.file ? owned : null;
+  Profile? reusableOwned;
+  if (owned != null && owned.type == ProfileType.file) {
+    reusableOwned = owned;
+  }
   final target =
       reusableOwned ?? Profile.normal(label: 'clash-runtime.yaml');
 
@@ -168,6 +172,7 @@ final runtimeYamlAutoIntervalProvider =
     >(RuntimeYamlAutoIntervalNotifier.new);
 
 const _runtimeLastAutoPrefKey = 'diy.runtimeYamlLastAutoDownloadAt';
+const _connectivitySyncIntervalMs = 24 * 60 * 60 * 1000;
 
 class DiySyncActionNotifier extends Notifier<bool> {
   @override
@@ -185,10 +190,9 @@ class DiySyncActionNotifier extends Notifier<bool> {
     try {
       final homeDir = await appPath.homeDirPath;
       final state = await loadConnectivitySyncState(homeDir, now: currentTime);
+      final elapsed = currentTime.millisecondsSinceEpoch - state.lastSyncAt;
       final dueForStats =
-          state.lastSyncAt <= 0 ||
-          currentTime.millisecondsSinceEpoch - state.lastSyncAt >=
-              const Duration(hours: 24).inMilliseconds;
+          state.lastSyncAt <= 0 || elapsed >= _connectivitySyncIntervalMs;
       if (dueForStats) {
         await syncConnectivityStatsNow();
       }
@@ -239,11 +243,9 @@ class DiySyncActionNotifier extends Notifier<bool> {
     ref.invalidate(connectivityStatsProvider);
     if (ref.read(connectivitySortEnabledProvider)) {
       final stats = await loadConnectivityStats(homeDir);
-      await syncLiveConnectivityOrderToCore(
-        ref.read(coreHandlerProvider),
-        ref.read(groupsProvider),
-        stats,
-      );
+      final core = ref.read(coreHandlerProvider);
+      final groups = ref.read(groupsProvider);
+      await syncLiveConnectivityOrderToCore(core, groups, stats);
     }
     return result;
   }
@@ -268,9 +270,8 @@ class DiySyncActionNotifier extends Notifier<bool> {
     if (currentId == null) {
       throw const MessageException('No active profile selected');
     }
-    final yamlContent = await ref
-        .read(setupActionProvider.notifier)
-        .getProfileWithId(currentId);
+    final setupAction = ref.read(setupActionProvider.notifier);
+    final yamlContent = await setupAction.getProfileWithId(currentId);
     await uploadRuntimeYamlToWebDav(client, yamlContent);
   }
 
@@ -287,6 +288,10 @@ class DiySyncActionNotifier extends Notifier<bool> {
     final yamlContent = await downloadRuntimeYamlFromWebDav(client);
     final ownedId = await _readIntPref(runtimeYamlManagedProfilePrefKey);
     final core = ref.read(coreHandlerProvider);
+    final profilesNotifier = ref.read(profilesProvider.notifier);
+    final profilesAction = ref.read(profilesActionProvider.notifier);
+    final currentIdNotifier = ref.read(currentProfileIdProvider.notifier);
+    final setupAction = ref.read(setupActionProvider.notifier);
     return importAndActivateRuntimeYaml(
       yamlContent: yamlContent,
       profiles: ref.read(profilesProvider),
@@ -295,20 +300,15 @@ class DiySyncActionNotifier extends Notifier<bool> {
       validateProfile: (path, key) => core.validateProfile(path, key),
       resolveProfilePath: (id) => appPath.getProfilePath(id.toString()),
       createTempFilePath: () => appPath.tempFilePath,
-      putProfile: (profile) =>
-          ref.read(profilesProvider.notifier).put(profile),
-      deleteProfile: (id) =>
-          ref.read(profilesActionProvider.notifier).deleteProfile(id),
-      setCurrentProfileId: (id) =>
-          ref.read(currentProfileIdProvider.notifier).value = id,
-      applyProfile: () =>
-          ref.read(setupActionProvider.notifier).applyProfile(force: true),
+      putProfile: profilesNotifier.put,
+      deleteProfile: profilesAction.deleteProfile,
+      setCurrentProfileId: (id) => currentIdNotifier.value = id,
+      applyProfile: () => setupAction.applyProfile(force: true),
       saveOwnedProfileId: (id) =>
           _writeIntPref(runtimeYamlManagedProfilePrefKey, id),
     );
   }
 }
 
-final diySyncActionProvider = NotifierProvider<DiySyncActionNotifier, bool>(
-  DiySyncActionNotifier.new,
-);
+final diySyncActionProvider =
+    NotifierProvider<DiySyncActionNotifier, bool>(DiySyncActionNotifier.new);
