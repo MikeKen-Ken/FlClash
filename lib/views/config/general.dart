@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
@@ -5,6 +7,7 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/config/on_demand.dart';
 import 'package:fl_clash/views/config/override.dart';
 import 'package:fl_clash/views/config/user_agents.dart';
@@ -46,6 +49,59 @@ class DelayTestTimeoutItem extends ConsumerWidget {
       onChanged: (ref, value) => ref
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(delayTestTimeout: value)),
+    );
+  }
+}
+
+class _RandomizePortItem extends ConsumerWidget {
+  const _RandomizePortItem();
+
+  @override
+  Widget build(BuildContext context, ref) {
+    final mixedPort = ref.watch(
+      patchClashConfigProvider.select((state) => state.mixedPort),
+    );
+    return ListItem(
+      title: const Text('Randomize safe port'),
+      subtitle: Text('Current: $mixedPort (10000-49151)'),
+      onTap: () {
+        unawaited(_randomize(ref, mixedPort));
+      },
+    );
+  }
+
+  Future<void> _randomize(WidgetRef ref, int currentPort) async {
+    final nextPort = await findAvailableSafeMixedPort(currentPort: currentPort);
+    ref
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(mixedPort: nextPort));
+    dialogs.showBanner(
+      'Mixed port updated to $nextPort',
+      level: BannerLevel.info,
+    );
+  }
+}
+
+class _AllowLanItem extends ConsumerWidget {
+  const _AllowLanItem();
+
+  @override
+  Widget build(BuildContext context, ref) {
+    return ConfigToggleItem(
+      title: (l) => l.allowLan,
+      selector: patchClashConfigProvider.select((state) => state.allowLan),
+      onChanged: (ref, value) {
+        final current = ref.read(patchClashConfigProvider);
+        final hadStrict = current.tunOverride.strictRoute;
+        final updated = applyAllowLanWithStrictRouteMutex(current, value);
+        ref.read(patchClashConfigProvider.notifier).value = updated;
+        if (value && hadStrict) {
+          dialogs.showBanner(
+            'Strict route disabled while Allow LAN is enabled',
+            level: BannerLevel.warning,
+          );
+        }
+      },
     );
   }
 }
@@ -284,11 +340,8 @@ class GeneralView extends ConsumerWidget {
   }) {
     return [
       const PortItem(),
-      _clashToggle(
-        title: (l) => l.allowLan,
-        select: (state) => state.allowLan,
-        update: (state, value) => state.copyWith(allowLan: value),
-      ),
+      const _RandomizePortItem(),
+      const _AllowLanItem(),
       _clashToggle(
         title: (l) => l.externalController,
         select: (state) =>

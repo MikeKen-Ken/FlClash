@@ -190,6 +190,32 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
     );
   }
 
+  Future<void> _shareRuntimeYamlLan() async {
+    final currentId = ref.read(currentProfileIdProvider);
+    if (currentId == null) {
+      dialogs.showBanner(
+        'No active profile selected',
+        level: BannerLevel.warning,
+      );
+      return;
+    }
+    final server = RuntimeLanShareServer();
+    try {
+      final setupAction = ref.read(setupActionProvider.notifier);
+      final yamlText = await setupAction.getProfileWithId(currentId);
+      if (yamlText.trim().isEmpty) return;
+      final session = await server.start(yamlText);
+      if (!mounted) return;
+      await dialogs.showQrCode(
+        title: 'LAN Share (600s)',
+        data: session.primaryUrl,
+        message: session.urls.join('\n'),
+      );
+    } finally {
+      await server.stop();
+    }
+  }
+
   Future<void> _backupOnLocal() {
     return _backup((archivePath) async {
       final savedPath = await picker.saveFileWithPath(
@@ -350,6 +376,12 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
                   _restoreOnLocal();
                 },
                 title: Text(appLocalizations.restore),
+              ),
+              ListItem(
+                onTap: () {
+                  unawaited(_shareRuntimeYamlLan());
+                },
+                title: const Text('Share runtime YAML via LAN (600s)'),
               ),
             ],
           ),
