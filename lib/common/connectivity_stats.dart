@@ -34,11 +34,7 @@ class DayConnectivityCounts {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      's': success,
-      'f': failure,
-      if (delaySum > 0) 'ds': delaySum,
-    };
+    return {'s': success, 'f': failure, if (delaySum > 0) 'ds': delaySum};
   }
 }
 
@@ -305,19 +301,22 @@ class ConnectivityScoreContext {
     final prior = totalTrials > 0
         ? (totalDelay / totalTrials)
         : connectivityFallbackDelayMs;
+    final safePrior = prior.isFinite && prior >= 0
+        ? prior
+        : connectivityFallbackDelayMs;
     return ConnectivityScoreContext._(
       weightedByName: weightedByName,
       lastSuccessByName: lastSuccessByName,
-      priorEffectiveDelayMs:
-          prior.isFinite && prior >= 0 ? prior : connectivityFallbackDelayMs,
+      priorEffectiveDelayMs: safePrior,
     );
   }
 
   ConnectivityScoreSummary summaryFor(String proxyName) {
     final weighted =
         weightedByName[proxyName] ?? const WeightedConnectivityStats();
-    final prior =
-        priorEffectiveDelayMs.isFinite && priorEffectiveDelayMs > 0
+    final hasValidPrior =
+        priorEffectiveDelayMs.isFinite && priorEffectiveDelayMs > 0;
+    final prior = hasValidPrior
         ? priorEffectiveDelayMs
         : connectivityFallbackDelayMs;
     final effectiveDelayMs =
@@ -377,9 +376,9 @@ List<Proxy> sortProxiesByConnectivity({
     if (scoreCmp != 0) {
       return scoreCmp;
     }
-    final delayCmp = a.summary.effectiveDelayMs.compareTo(
-      b.summary.effectiveDelayMs,
-    );
+    final aDelay = a.summary.effectiveDelayMs;
+    final bDelay = b.summary.effectiveDelayMs;
+    final delayCmp = aDelay.compareTo(bDelay);
     if (delayCmp != 0) {
       return delayCmp;
     }

@@ -32,7 +32,7 @@ class ProxyRegionBar extends StatelessWidget {
           spacing: 8,
           children: [
             Chip(
-              label: context.appLocalizations.all,
+              label: context.appLocalizations.connectionsAll,
               selected: effectiveSelected == null,
               onPressed: () => onSelected(null),
             ),

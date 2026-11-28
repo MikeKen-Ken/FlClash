@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -60,7 +62,7 @@ final defaultPinnedTapTracker = PinnedTapTracker();
 class ConnectivitySortEnabledNotifier extends Notifier<bool> {
   @override
   bool build() {
-    _restore();
+    unawaited(_restore());
     return false;
   }
 

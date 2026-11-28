@@ -3,9 +3,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'resolves Chinese keywords in order without English false positives',
-    () {
+  test('resolves Chinese keywords in order', () {
     expect(resolveProxyFlagFromChineseKeywords('印度尼西亚 01'), '🇮🇩');
     expect(resolveProxyFlagFromChineseKeywords('印度 孟买 02'), '🇮🇳');
     expect(resolveProxyFlagFromChineseKeywords('Origin Server 01'), isNull);

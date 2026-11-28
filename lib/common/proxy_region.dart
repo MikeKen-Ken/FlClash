@@ -14,10 +14,7 @@ const List<CountryFlagRule> countryFlagKeywords = [
     flag: '🇨🇳',
     keywords: ['中国', '大陆', '回国', '上海', '北京', '广州', '深圳', '成都', '杭州'],
   ),
-  (
-    flag: '🇯🇵',
-    keywords: ['日本', '东京', '大阪', '名古屋', '京都', '福冈', '札幌', '横滨'],
-  ),
+  (flag: '🇯🇵', keywords: ['日本', '东京', '大阪', '名古屋', '京都', '福冈', '札幌', '横滨']),
   (flag: '🇰🇷', keywords: ['韩国', '南韩', '首尔', '釜山']),
   (flag: '🇲🇳', keywords: ['蒙古']),
   (flag: '🇸🇬', keywords: ['新加坡', '狮城']),
@@ -218,9 +215,9 @@ String regionLabelForFlag(String flag) {
 List<String> sortRegionFlagsAlphabetically(Iterable<String> flags) {
   final unique = flags.toSet().toList();
   unique.sort((a, b) {
-    final cmp = regionLabelForFlag(
-      a,
-    ).toLowerCase().compareTo(regionLabelForFlag(b).toLowerCase());
+    final labelA = regionLabelForFlag(a).toLowerCase();
+    final labelB = regionLabelForFlag(b).toLowerCase();
+    final cmp = labelA.compareTo(labelB);
     if (cmp != 0) {
       return cmp;
     }

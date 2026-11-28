@@ -223,13 +223,10 @@ void main() {
     await container.read(connectivitySortEnabledProvider.notifier).toggle();
     expect(container.read(connectivitySortEnabledProvider), isTrue);
 
-    container
-        .read(selectedRegionByGroupProvider.notifier)
-        .toggle('Auto', '🇯🇵');
+    final notifier = container.read(selectedRegionByGroupProvider.notifier);
+    notifier.toggle('Auto', '🇯🇵');
     expect(container.read(selectedRegionByGroupProvider)['Auto'], '🇯🇵');
-    container
-        .read(selectedRegionByGroupProvider.notifier)
-        .toggle('Auto', '🇯🇵');
+    notifier.toggle('Auto', '🇯🇵');
     expect(container.read(selectedRegionByGroupProvider)['Auto'], isNull);
   });
 }

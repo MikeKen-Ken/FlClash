@@ -63,9 +63,7 @@ class _DiyRecordingCore extends CoreHandlerInterface {
 }
 
 void main() {
-  test(
-    'core interface encodes DIY RPC requests and decodes responses',
-    () async {
+  test('core interface handles DIY RPC calls and responses', () async {
     final handler = _DiyRecordingCore();
 
     final pinned = await handler.forceChangeProxy(
