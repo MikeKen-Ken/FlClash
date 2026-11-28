@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/proxies/list.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -176,7 +177,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
 
   Future<void> _closeConnectionsAndTest() async {
     await ref.read(coreHandlerProvider).closeConnections();
-    _proxiesTabKey.currentState?.delayTestCurrentGroup();
+    await _proxiesTabKey.currentState?.delayTestCurrentGroup();
   }
 
   Future<void> _runSiteConnectivityTest() async {
