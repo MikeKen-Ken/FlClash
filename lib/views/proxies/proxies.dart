@@ -41,8 +41,13 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     BuildContext context,
     ProxiesStyleProps style, {
     required bool connectivitySortEnabled,
+    required int delayTimeoutMs,
+    required int delayConcurrency,
   }) {
     final appLocalizations = context.appLocalizations;
+    final sortNotifier = ref.read(connectivitySortEnabledProvider.notifier);
+    final appSettingNotifier = ref.read(appSettingProvider.notifier);
+    final concurrencyNotifier = ref.read(delayConcurrencyProvider.notifier);
     return [
       _optionsMenuItem(
         glyph: AppGlyphs.appsList,
@@ -119,24 +124,83 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
         checked: connectivitySortEnabled,
         onPressed: () {
           final next = !connectivitySortEnabled;
-          unawaited(
-            ref.read(connectivitySortEnabledProvider.notifier).setEnabled(next),
-          );
+          unawaited(sortNotifier.setEnabled(next));
           if (next) {
             final stats =
                 ref.read(connectivityStatsProvider).asData?.value ??
                 ConnectivityStatsFile.empty;
-            unawaited(
-              syncLiveConnectivityOrderToCore(
-                ref.read(coreHandlerProvider),
-                ref.read(groupsProvider),
-                stats,
-              ),
-            );
+            final core = ref.read(coreHandlerProvider);
+            final groups = ref.read(groupsProvider);
+            unawaited(syncLiveConnectivityOrderToCore(core, groups, stats));
           }
         },
       ),
+      _optionsMenuItem<int>(
+        glyph: AppGlyphs.clock,
+        label: 'Delay timeout',
+        options: delayTimeoutPresetsMs,
+        value: delayTimeoutMs,
+        textOf: (ms) => '$ms ms',
+        onSelected: (ms) {
+          appSettingNotifier.update(
+            (state) => state.copyWith(delayTestTimeout: ms),
+          );
+        },
+      ),
+      _optionsMenuItem<int>(
+        glyph: AppGlyphs.sliders,
+        label: 'Delay concurrency',
+        options: delayConcurrencyPresets,
+        value: delayConcurrency,
+        textOf: (n) => '$n',
+        onSelected: (n) {
+          unawaited(concurrencyNotifier.setConcurrency(n));
+        },
+      ),
+      PopupMenuItem(
+        glyph: AppGlyphs.bolt,
+        label: 'Close connections & test',
+        onPressed: () {
+          unawaited(_closeConnectionsAndTest());
+        },
+      ),
+      PopupMenuItem(
+        glyph: AppGlyphs.speed,
+        label: 'Site connectivity test',
+        onPressed: () {
+          unawaited(_runSiteConnectivityTest());
+        },
+      ),
     ];
+  }
+
+  Future<void> _closeConnectionsAndTest() async {
+    await ref.read(coreHandlerProvider).closeConnections();
+    _proxiesTabKey.currentState?.delayTestCurrentGroup();
+  }
+
+  Future<void> _runSiteConnectivityTest() async {
+    final notifier = ref.read(siteProbeResultsProvider.notifier);
+    final results = await globalState.loadingRun<List<SiteProbeResult>>(
+      notifier.testAllSites,
+      tag: LoadingTag.proxies,
+      title: 'Site connectivity test',
+    );
+    if (results == null) return;
+    final lines = <String>[];
+    for (final item in results) {
+      if (item.ok) {
+        lines.add('${item.name}: ${item.latencyMs} ms');
+      } else {
+        lines.add('${item.name}: ${item.error ?? 'failed'}');
+      }
+    }
+    unawaited(
+      dialogs.showAlert(
+        title: 'Site connectivity test',
+        message: TextSpan(text: lines.join('\n')),
+      ),
+    );
   }
 
   IconButtonData? _buildPrimaryAction() {
@@ -180,6 +244,10 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
   Widget build(BuildContext context) {
     final style = ref.watch(proxiesStyleSettingProvider);
     final connectivitySortEnabled = ref.watch(connectivitySortEnabledProvider);
+    final delayTimeoutMs = ref.watch(
+      appSettingProvider.select((state) => state.delayTestTimeout),
+    );
+    final delayConcurrency = ref.watch(delayConcurrencyProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final picker = widget.picker;
     final primaryAction = _buildPrimaryAction();
@@ -204,6 +272,8 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               context,
               style,
               connectivitySortEnabled: connectivitySortEnabled,
+              delayTimeoutMs: delayTimeoutMs,
+              delayConcurrency: delayConcurrency,
             ),
       title: context.appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),

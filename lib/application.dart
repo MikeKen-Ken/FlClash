@@ -118,6 +118,7 @@ class ApplicationState extends ConsumerState<Application> {
       await ref.read(resourcesActionProvider.notifier).autoUpdate();
       await ref.read(mitmModulesActionProvider.notifier).autoUpdate();
       await ref.read(diySyncActionProvider.notifier).runScheduledSyncIfDue();
+      await ref.read(diyProfilesActionProvider.notifier).runGlobalUpdateIfDue();
       if (!mounted) {
         return;
       }
