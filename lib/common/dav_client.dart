@@ -20,6 +20,8 @@ class DAVClient {
   final DAVTransport _transport;
   final String fileName;
 
+  DAVTransport get transport => _transport;
+
   Future<bool> ping() async {
     try {
       await _transport.options('/');

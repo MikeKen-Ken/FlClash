@@ -29,9 +29,39 @@ final class DAVException implements Exception {
   }
 }
 
+/// Transport contract used by WebDAV backup and DIY sync services.
+abstract interface class WebDavTransferClient {
+  Future<void> mkcol(String path);
+
+  Future<String> propfind(String path, {int depth = 1});
+
+  Future<void> putBytes(
+    String path,
+    List<int> bytes, {
+    String contentType = 'application/octet-stream',
+  });
+
+  Future<Uint8List> getWithMaxBytes(String path, {required int maxBytes});
+}
+
+/// Extracts and HTML-unescapes `<href>` entries from a PROPFIND XML body.
+List<String> parseWebDavPropfindHrefs(String xmlBody) {
+  final pattern = RegExp(
+    r'<(?:\w+:)?href\b[^>]*>([^<]+)</(?:\w+:)?href>',
+    caseSensitive: false,
+  );
+  final hrefs = <String>[];
+  for (final match in pattern.allMatches(xmlBody)) {
+    final raw = match.group(1)?.trim() ?? '';
+    if (raw.isEmpty) continue;
+    hrefs.add(raw.replaceAll('&amp;', '&'));
+  }
+  return hrefs;
+}
+
 /// Requests go through `Dio`, so they inherit the app-wide HttpOverrides: the
 /// user's proxy selection and the TLS certificate setting apply here too.
-class DAVTransport {
+class DAVTransport implements WebDavTransferClient {
   DAVTransport({
     required String uri,
     required this.user,
@@ -74,6 +104,7 @@ class DAVTransport {
 
   /// 405 means the collection is already there, which is the common case: the
   /// backup directory only has to be created once per account.
+  @override
   Future<void> mkcol(String path) async {
     await _send(
       'MKCOL',
@@ -83,13 +114,37 @@ class DAVTransport {
     );
   }
 
-  Future<void> put(String path, List<int> bytes) async {
+  @override
+  Future<String> propfind(String path, {int depth = 1}) async {
+    final response = await _send(
+      'PROPFIND',
+      path,
+      collection: true,
+      headers: {
+        'depth': '$depth',
+        Headers.contentTypeHeader: 'application/xml; charset=utf-8',
+      },
+      responseType: ResponseType.plain,
+      accept: const {200, 207},
+    );
+    final data = response.data;
+    return data is String ? data : data?.toString() ?? '';
+  }
+
+  Future<void> put(String path, List<int> bytes) => putBytes(path, bytes);
+
+  @override
+  Future<void> putBytes(
+    String path,
+    List<int> bytes, {
+    String contentType = 'application/octet-stream',
+  }) async {
     await _send(
       'PUT',
       path,
       body: bytes,
       headers: {
-        Headers.contentTypeHeader: 'application/octet-stream',
+        Headers.contentTypeHeader: contentType,
         Headers.contentLengthHeader: bytes.length,
       },
       accept: const {200, 201, 204},
@@ -112,6 +167,23 @@ class DAVTransport {
         path: path,
         statusCode: 206,
         reasonPhrase: response.statusMessage,
+      );
+    }
+    return bytes;
+  }
+
+  @override
+  Future<Uint8List> getWithMaxBytes(
+    String path, {
+    required int maxBytes,
+  }) async {
+    final bytes = await get(path);
+    if (bytes.length > maxBytes) {
+      throw DAVException(
+        method: 'GET',
+        path: path,
+        statusCode: 413,
+        reasonPhrase: 'Payload exceeds $maxBytes bytes',
       );
     }
     return bytes;

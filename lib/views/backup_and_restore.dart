@@ -9,6 +9,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/diy_sync.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
@@ -117,6 +118,81 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
     });
   }
 
+  Future<void> _syncConnectivityOnWebDAV() async {
+    final result = await globalState.loadingRun<ConnectivitySyncResult>(
+      () => ref.read(diySyncActionProvider.notifier).syncConnectivityStatsNow(),
+      tag: LoadingTag.backup_restore,
+      title: 'Sync connectivity statistics',
+    );
+    if (result == null) return;
+    unawaited(
+      dialogs.showAlert(
+        title: 'Sync connectivity statistics',
+        message: TextSpan(
+          text:
+              'Synced ${result.proxyCount} proxies across '
+              '${result.deviceCount} devices.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _clearConnectivityStats() async {
+    final confirmed = await dialogs.showMessage(
+      title: 'Clear connectivity statistics',
+      destructive: true,
+      message: const TextSpan(
+        text:
+            'Clear local connectivity statistics and record a reset watermark '
+            'for WebDAV sync?',
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(
+      title: 'Clear connectivity statistics',
+      successMessage: 'Connectivity statistics cleared.',
+      task: () async {
+        await ref
+            .read(diySyncActionProvider.notifier)
+            .clearConnectivityStatsNow();
+        return true;
+      },
+    );
+  }
+
+  Future<void> _uploadRuntimeYaml() async {
+    final confirmed = await dialogs.showMessage(
+      title: 'Upload runtime YAML',
+      message: const TextSpan(
+        text:
+            'Runtime YAML may contain sensitive server credentials. '
+            'Upload to WebDAV?',
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(
+      title: 'Upload runtime YAML',
+      successMessage: 'Runtime YAML uploaded to WebDAV.',
+      task: () async {
+        await ref.read(diySyncActionProvider.notifier).uploadRuntimeYamlNow();
+        return true;
+      },
+    );
+  }
+
+  Future<void> _downloadRuntimeYaml() async {
+    await _run(
+      title: 'Download runtime YAML',
+      successMessage: 'Runtime YAML downloaded and activated.',
+      task: () async {
+        await ref
+            .read(diySyncActionProvider.notifier)
+            .downloadRuntimeYamlNow();
+        return true;
+      },
+    );
+  }
+
   Future<void> _backupOnLocal() {
     return _backup((archivePath) async {
       final savedPath = await picker.saveFileWithPath(
@@ -149,6 +225,7 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final dav = ref.watch(davSettingProvider);
+    final runtimeInterval = ref.watch(runtimeYamlAutoIntervalProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.backup_restore));
     return Scaffold(
       isLoading: isLoading,
@@ -227,6 +304,42 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
               ],
             ],
           ),
+          if (dav != null)
+            generateSection(
+              title: 'Sync',
+              items: [
+                ListItem(
+                  onTap: _syncConnectivityOnWebDAV,
+                  title: const Text('Sync connectivity statistics'),
+                ),
+                ListItem(
+                  onTap: _clearConnectivityStats,
+                  title: const Text('Clear connectivity statistics'),
+                ),
+                ListItem(
+                  onTap: _uploadRuntimeYaml,
+                  title: const Text('Upload runtime YAML'),
+                ),
+                ListItem(
+                  onTap: _downloadRuntimeYaml,
+                  title: const Text('Download runtime YAML'),
+                ),
+                ListItem<RuntimeYamlAutoDownloadInterval>.options(
+                  title: const Text('Runtime YAML auto-download'),
+                  subtitle: Text(runtimeInterval.label),
+                  options: RuntimeYamlAutoDownloadInterval.values,
+                  value: runtimeInterval,
+                  textBuilder: (interval) => interval.label,
+                  onChanged: (value) {
+                    unawaited(
+                      ref
+                          .read(runtimeYamlAutoIntervalProvider.notifier)
+                          .setInterval(value),
+                    );
+                  },
+                ),
+              ],
+            ),
           generateSection(
             title: appLocalizations.local,
             items: [
