@@ -30,12 +30,8 @@ void main() {
 
     final flags = extractGroupRegionFlags(proxies);
     expect(flags, ['🇦🇺', '🇭🇰', '🇯🇵', '🇺🇸']);
-    expect(flags.map(regionLabelForFlag).toList(), [
-      'Australia',
-      'Hong Kong',
-      'Japan',
-      'United States',
-    ]);
+    final labels = flags.map(regionLabelForFlag).toList();
+    expect(labels, ['Australia', 'Hong Kong', 'Japan', 'United States']);
   });
 
   test('filters proxies by selected region flag', () {
@@ -46,9 +42,8 @@ void main() {
     ];
 
     expect(filterProxiesByRegion(proxies, null), hasLength(3));
-    expect(
-      filterProxiesByRegion(proxies, '🇭🇰').map((p) => p.name).toList(),
-      ['🇭🇰 香港 01', '香港备用'],
-    );
+    final hkProxies = filterProxiesByRegion(proxies, '🇭🇰');
+    final hkNames = hkProxies.map((p) => p.name).toList();
+    expect(hkNames, ['🇭🇰 香港 01', '香港备用']);
   });
 }

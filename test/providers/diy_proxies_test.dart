@@ -56,54 +56,45 @@ void main() {
     final tracker = PinnedTapTracker();
     final t0 = DateTime(2026, 11, 28, 12, 0, 0);
 
-    expect(
-      tracker.handleTap(
-        groupName: 'Auto',
-        proxyName: 'HK-01',
-        isPinned: false,
-        now: t0,
-      ),
-      PinnedTapOutcome.pin,
+    final r1 = tracker.handleTap(
+      groupName: 'Auto',
+      proxyName: 'HK-01',
+      isPinned: false,
+      now: t0,
     );
+    expect(r1, PinnedTapOutcome.pin);
 
-    expect(
-      tracker.handleTap(
-        groupName: 'Auto',
-        proxyName: 'HK-01',
-        isPinned: true,
-        now: t0.add(const Duration(seconds: 1)),
-      ),
-      PinnedTapOutcome.testDelay,
+    final r2 = tracker.handleTap(
+      groupName: 'Auto',
+      proxyName: 'HK-01',
+      isPinned: true,
+      now: t0.add(const Duration(seconds: 1)),
     );
+    expect(r2, PinnedTapOutcome.testDelay);
 
-    expect(
-      tracker.handleTap(
-        groupName: 'Auto',
-        proxyName: 'HK-01',
-        isPinned: true,
-        now: t0.add(const Duration(seconds: 1, milliseconds: 200)),
-      ),
-      PinnedTapOutcome.unpin,
+    final r3 = tracker.handleTap(
+      groupName: 'Auto',
+      proxyName: 'HK-01',
+      isPinned: true,
+      now: t0.add(const Duration(seconds: 1, milliseconds: 200)),
     );
+    expect(r3, PinnedTapOutcome.unpin);
 
-    expect(
-      tracker.handleTap(
-        groupName: 'Auto',
-        proxyName: 'HK-01',
-        isPinned: true,
-        now: t0.add(const Duration(seconds: 3)),
-      ),
-      PinnedTapOutcome.testDelay,
+    final r4 = tracker.handleTap(
+      groupName: 'Auto',
+      proxyName: 'HK-01',
+      isPinned: true,
+      now: t0.add(const Duration(seconds: 3)),
     );
-    expect(
-      tracker.handleTap(
-        groupName: 'Auto',
-        proxyName: 'JP-01',
-        isPinned: true,
-        now: t0.add(const Duration(seconds: 3, milliseconds: 150)),
-      ),
-      PinnedTapOutcome.testDelay,
+    expect(r4, PinnedTapOutcome.testDelay);
+
+    final r5 = tracker.handleTap(
+      groupName: 'Auto',
+      proxyName: 'JP-01',
+      isPinned: true,
+      now: t0.add(const Duration(seconds: 3, milliseconds: 150)),
     );
+    expect(r5, PinnedTapOutcome.testDelay);
   });
 
   test('applies connectivity order only to computed groups when enabled', () {
@@ -133,19 +124,15 @@ void main() {
       },
     );
 
+    const slowNode = Proxy(name: 'Slow', type: 'ss');
+    const goodNode = Proxy(name: 'Good', type: 'ss');
+    const directNode = Proxy(name: 'DIRECT', type: 'Direct');
     const groups = [
-      Group(
-        type: GroupType.URLTest,
-        name: 'Auto',
-        all: [Proxy(name: 'Slow', type: 'ss'), Proxy(name: 'Good', type: 'ss')],
-      ),
+      Group(type: GroupType.URLTest, name: 'Auto', all: [slowNode, goodNode]),
       Group(
         type: GroupType.Selector,
         name: 'Direct',
-        all: [
-          Proxy(name: 'DIRECT', type: 'Direct'),
-          Proxy(name: 'Good', type: 'ss'),
-        ],
+        all: [directNode, goodNode],
       ),
     ];
 
@@ -195,16 +182,14 @@ void main() {
       },
     );
 
+    const slowNode = Proxy(name: 'Slow', type: 'ss');
+    const goodNode = Proxy(name: 'Good', type: 'ss');
     const groups = [
-      Group(
-        type: GroupType.Fallback,
-        name: 'Auto',
-        all: [Proxy(name: 'Slow', type: 'ss'), Proxy(name: 'Good', type: 'ss')],
-      ),
+      Group(type: GroupType.Fallback, name: 'Auto', all: [slowNode, goodNode]),
       Group(
         type: GroupType.Selector,
         name: 'Manual',
-        all: [Proxy(name: 'Slow', type: 'ss'), Proxy(name: 'Good', type: 'ss')],
+        all: [slowNode, goodNode],
       ),
     ];
 

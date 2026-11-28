@@ -42,10 +42,7 @@ class ProxyConnectivityEntry {
   final Map<String, DayConnectivityCounts> days;
   final int lastSuccessAt;
 
-  const ProxyConnectivityEntry({
-    this.days = const {},
-    this.lastSuccessAt = 0,
-  });
+  const ProxyConnectivityEntry({this.days = const {}, this.lastSuccessAt = 0});
 
   factory ProxyConnectivityEntry.fromJson(Map<String, dynamic> json) {
     final rawDays = json['days'] as Map? ?? const {};
@@ -298,27 +295,27 @@ class ConnectivityScoreContext {
         lastSuccessByName[entry.key] = entry.value.lastSuccessAt;
       }
     }
-    final prior = totalTrials > 0
-        ? (totalDelay / totalTrials)
-        : connectivityFallbackDelayMs;
-    final safePrior = prior.isFinite && prior >= 0
-        ? prior
-        : connectivityFallbackDelayMs;
+    var prior = connectivityFallbackDelayMs;
+    if (totalTrials > 0) {
+      final candidate = totalDelay / totalTrials;
+      if (candidate.isFinite && candidate >= 0) {
+        prior = candidate;
+      }
+    }
     return ConnectivityScoreContext._(
       weightedByName: weightedByName,
       lastSuccessByName: lastSuccessByName,
-      priorEffectiveDelayMs: safePrior,
+      priorEffectiveDelayMs: prior,
     );
   }
 
   ConnectivityScoreSummary summaryFor(String proxyName) {
     final weighted =
         weightedByName[proxyName] ?? const WeightedConnectivityStats();
-    final hasValidPrior =
-        priorEffectiveDelayMs.isFinite && priorEffectiveDelayMs > 0;
-    final prior = hasValidPrior
-        ? priorEffectiveDelayMs
-        : connectivityFallbackDelayMs;
+    var prior = connectivityFallbackDelayMs;
+    if (priorEffectiveDelayMs.isFinite && priorEffectiveDelayMs > 0) {
+      prior = priorEffectiveDelayMs;
+    }
     final effectiveDelayMs =
         (weighted.effectiveDelaySum + connectivityPriorVirtualSamples * prior) /
         (weighted.trials + connectivityPriorVirtualSamples);
