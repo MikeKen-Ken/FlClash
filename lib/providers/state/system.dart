@@ -2,15 +2,15 @@ part of '../state.dart';
 
 @riverpod
 UpdateParams updateParams(Ref ref) {
-  final authentication = ref.watch(
-    networkSettingProvider.select((state) => state.authentication),
-  );
+  final lanOverrides = ref.watch(lanRuntimeOverridesProvider);
   final options = ref.watch(coreOptionsProvider);
   return ref.watch(
     patchClashConfigProvider.select(
       (state) => state.toUpdateParams(
-        authentication: authentication.credentials,
         options: options,
+        mixedPortOverride: lanOverrides.mixedPortOverride,
+        allowLanOverride: lanOverrides.allowLanOverride,
+        includeTunEnable: !system.isAndroid,
       ),
     ),
   );
@@ -18,9 +18,15 @@ UpdateParams updateParams(Ref ref) {
 
 @riverpod
 CoreOptions coreOptions(Ref ref) {
-  final (:testUrl, :mitmCapture) = ref.watch(
+  final (:testUrl, :useAppTestUrl, :mitmCapture) = ref.watch(
     patchClashConfigProvider.select(
-      (state) => (testUrl: state.testUrl, mitmCapture: state.mitm.capture),
+      (state) => (
+        testUrl: state.testUrl,
+        useAppTestUrl: state.generalOverrideKeys.contains(
+          GeneralOverrideKey.testUrl,
+        ),
+        mitmCapture: state.mitm.capture,
+      ),
     ),
   );
   final (:checkCertificate, :delayTestTimeout) = ref.watch(
@@ -32,7 +38,7 @@ CoreOptions coreOptions(Ref ref) {
     ),
   );
   return CoreOptions(
-    testUrl: testUrl,
+    testUrl: useAppTestUrl ? testUrl : '',
     skipCertVerify: !checkCertificate,
     delayTestTimeout: delayTestTimeout,
     mitmCapture: rsFeature && mitmCapture,
@@ -40,7 +46,12 @@ CoreOptions coreOptions(Ref ref) {
 }
 
 @riverpod
-({PatchClashConfig patchConfig, bool appendSystemDns, bool bypassPrivateRoute})
+({
+  PatchClashConfig patchConfig,
+  bool appendSystemDns,
+  bool bypassPrivateRoute,
+  LanRuntimeOverrides lanOverrides,
+})
 setupPatch(Ref ref) {
   return (
     patchConfig: ref.watch(
@@ -55,6 +66,7 @@ setupPatch(Ref ref) {
         ref.watch(
           networkSettingProvider.select((state) => state.bypassPrivateRoute),
         ),
+    lanOverrides: ref.watch(lanRuntimeOverridesProvider),
   );
 }
 
@@ -66,13 +78,10 @@ TrayState trayState(Ref ref) {
   );
   final clashConfig = ref.watch(
     patchClashConfigProvider.select(
-      (state) => (
-        mode: state.mode,
-        mixedPort: state.mixedPort,
-        tunEnable: state.tun.enable,
-      ),
+      (state) => (mode: state.mode, tunEnable: state.tun.enable),
     ),
   );
+  final effectiveMixedPort = ref.watch(effectiveMixedPortProvider);
   final appSetting = ref.watch(
     appSettingProvider.select(
       (state) => (
@@ -90,7 +99,7 @@ TrayState trayState(Ref ref) {
 
   return TrayState(
     mode: clashConfig.mode,
-    port: clashConfig.mixedPort,
+    port: effectiveMixedPort,
     autoLaunch: appSetting.autoLaunch,
     systemProxy: systemProxy,
     tunEnable: clashConfig.tunEnable,
@@ -218,16 +227,13 @@ SharedState sharedState(Ref ref) {
 @Riverpod(keepAlive: true)
 Future<List<String>> vpnRouteAddress(Ref ref) async {
   final modules = ref.watch(mitmModuleNetworkProvider.future);
-  final routes = ref.watch(
-    patchClashConfigProvider.select(
-      (state) => Tun(
-        routeAddress: state.tun.routeAddress,
-        routeExcludeAddress: state.tun.routeExcludeAddress,
-      ),
-    ),
-  );
+  final applied = ref.watch(appliedProfileNetworkProvider);
   final bypassPrivateRoute = ref.watch(
     networkSettingProvider.select((state) => state.bypassPrivateRoute),
+  );
+  final routes = Tun(
+    routeAddress: applied.routeAddress,
+    routeExcludeAddress: applied.routeExcludeAddress,
   );
   final network = await modules;
   return routes
@@ -253,34 +259,33 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
       ),
     ),
   );
-  final clashConfig = ref.watch(
-    patchClashConfigProvider.select(
-      (state) => (tun: state.tun, mixedPort: state.mixedPort),
-    ),
+  final applied = ref.watch(appliedProfileNetworkProvider);
+  final effectivePort = ref.watch(effectiveMixedPortProvider);
+  final tunCongestion = ref.watch(
+    patchClashConfigProvider.select((state) => state.tun.congestionController),
   );
   final vpnSetting = ref.watch(vpnSettingProvider);
   final safeMode = ref.watch(safeModeProvider);
   final routeAddress = ref.watch(vpnRouteAddressProvider.future);
   final modules = ref.watch(mitmModuleNetworkProvider.future);
-  final tun = clashConfig.tun;
   return VpnOptions(
     enable: vpnSetting.enable && !safeMode,
-    stack: tun.stack.name,
+    stack: applied.tunStack.name,
     // VpnService.setHttpProxy cannot carry credentials, so an authenticated
     // mixed port is left to TUN instead of declared as the system proxy.
     systemProxy:
         vpnSetting.systemProxy && !networkSetting.authenticated && !safeMode,
-    port: clashConfig.mixedPort,
-    ipv6: vpnSetting.ipv6,
-    dnsHijacking: vpnSetting.dnsHijacking,
+    port: effectivePort,
+    ipv6: applied.ipv6 || vpnSetting.ipv6,
+    dnsHijacking: applied.hasDnsHijack || vpnSetting.dnsHijacking,
     accessControlProps: vpnSetting.accessControlProps,
     allowBypass: vpnSetting.allowBypass,
     bypassDomain:
         (await modules).bypassDomain?.applyTo(networkSetting.bypassDomain) ??
         networkSetting.bypassDomain,
     routeAddress: await routeAddress,
-    mtu: tun.mtu,
-    congestionController: tun.congestionController,
+    mtu: applied.tunMtu,
+    congestionController: tunCongestion,
   );
 }
 

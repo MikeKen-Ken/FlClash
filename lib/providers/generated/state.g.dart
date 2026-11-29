@@ -48,7 +48,7 @@ final class UpdateParamsProvider
   }
 }
 
-String _$updateParamsHash() => r'1613b6a3bfcd12d659c60d1fa8289ea257d662b4';
+String _$updateParamsHash() => r'39b91fa25bc9cfb5a6415ae7d52b431f601f9f58';
 
 @ProviderFor(coreOptions)
 final coreOptionsProvider = CoreOptionsProvider._();
@@ -89,7 +89,7 @@ final class CoreOptionsProvider
   }
 }
 
-String _$coreOptionsHash() => r'eda5c10501a808d6b6cc575e0841155d88dfc2ba';
+String _$coreOptionsHash() => r'c459ce8deb97e79a2a97a3b6bd79a338ca201530';
 
 @ProviderFor(setupPatch)
 final setupPatchProvider = SetupPatchProvider._();
@@ -100,16 +100,19 @@ final class SetupPatchProvider
           ({
             bool appendSystemDns,
             bool bypassPrivateRoute,
+            LanRuntimeOverrides lanOverrides,
             PatchClashConfig patchConfig,
           }),
           ({
             bool appendSystemDns,
             bool bypassPrivateRoute,
+            LanRuntimeOverrides lanOverrides,
             PatchClashConfig patchConfig,
           }),
           ({
             bool appendSystemDns,
             bool bypassPrivateRoute,
+            LanRuntimeOverrides lanOverrides,
             PatchClashConfig patchConfig,
           })
         >
@@ -118,6 +121,7 @@ final class SetupPatchProvider
           ({
             bool appendSystemDns,
             bool bypassPrivateRoute,
+            LanRuntimeOverrides lanOverrides,
             PatchClashConfig patchConfig,
           })
         > {
@@ -141,6 +145,7 @@ final class SetupPatchProvider
     ({
       bool appendSystemDns,
       bool bypassPrivateRoute,
+      LanRuntimeOverrides lanOverrides,
       PatchClashConfig patchConfig,
     })
   >
@@ -150,6 +155,7 @@ final class SetupPatchProvider
   ({
     bool appendSystemDns,
     bool bypassPrivateRoute,
+    LanRuntimeOverrides lanOverrides,
     PatchClashConfig patchConfig,
   })
   create(Ref ref) {
@@ -161,6 +167,7 @@ final class SetupPatchProvider
     ({
       bool appendSystemDns,
       bool bypassPrivateRoute,
+      LanRuntimeOverrides lanOverrides,
       PatchClashConfig patchConfig,
     })
     value,
@@ -172,6 +179,7 @@ final class SetupPatchProvider
             ({
               bool appendSystemDns,
               bool bypassPrivateRoute,
+              LanRuntimeOverrides lanOverrides,
               PatchClashConfig patchConfig,
             })
           >(value),
@@ -179,7 +187,7 @@ final class SetupPatchProvider
   }
 }
 
-String _$setupPatchHash() => r'd09fb41d40ced4cd47c9131fe55e983e35128724';
+String _$setupPatchHash() => r'f3f0858db6c672c760dfeb8d12bd2e0cd5c8ab9f';
 
 @ProviderFor(trayState)
 final trayStateProvider = TrayStateProvider._();
@@ -220,7 +228,7 @@ final class TrayStateProvider
   }
 }
 
-String _$trayStateHash() => r'd4fe17e62e479ff316ab5deb11475b4ea533d0bb';
+String _$trayStateHash() => r'31e2c2ad4001b218c057ad5a0d2749e666d95adb';
 
 /// Measured delays of the proxies the tray lists, by group and then proxy
 /// name. Resolved like a proxy card, so a nested group shows its selection.
@@ -475,7 +483,7 @@ final class VpnRouteAddressProvider
   }
 }
 
-String _$vpnRouteAddressHash() => r'2994a2c0890fa22e06c30af4703e052b3c056c90';
+String _$vpnRouteAddressHash() => r'1dd091ec741074e102908dfcbc23c59f3a424551';
 
 @ProviderFor(vpnOptions)
 final vpnOptionsProvider = VpnOptionsProvider._();
@@ -513,7 +521,7 @@ final class VpnOptionsProvider
   }
 }
 
-String _$vpnOptionsHash() => r'8572d43f4359f7089aa0aae9adee755ee224b06b';
+String _$vpnOptionsHash() => r'8fb53f9ba1c75fa5f868726b13e3430de359f7cc';
 
 @ProviderFor(AccessControlState)
 final accessControlStateProvider = AccessControlStateProvider._();
@@ -1929,7 +1937,7 @@ final class CurrentGroupsStateProvider
 }
 
 String _$currentGroupsStateHash() =>
-    r'd4ea3c3271a77d8bd791f94c697cc94a41fff38f';
+    r'4c7da89989804b8a2bd4a19b2fb5608c5bea43b6';
 
 @ProviderFor(proxyState)
 final proxyStateProvider = ProxyStateProvider._();
@@ -1970,7 +1978,7 @@ final class ProxyStateProvider
   }
 }
 
-String _$proxyStateHash() => r'9d3d35d421564843613dbeece688731baae12b45';
+String _$proxyStateHash() => r'c37b73ff8eeb4c3d495ed0e8ace879abf1329517';
 
 /// Watching the delay map instead would drop nodes one probe at a time, and
 /// reading it on any other rebuild would drop them whenever something
@@ -3604,7 +3612,7 @@ final class ScriptOutboundsProvider
   }
 }
 
-String _$scriptOutboundsHash() => r'ee0dec9a980bed9f0b2b9f35567391abd126cb8a';
+String _$scriptOutboundsHash() => r'ba72add06df40e11ed1e0cbb392dce7d5f08e1c8';
 
 /// The groups a script leaves for a MATCH target; null without a script.
 
@@ -3698,14 +3706,14 @@ final class ProfileMatchTargetFamily extends $Family
   String toString() => r'profileMatchTargetProvider';
 }
 
-/// What the user set over the profile: a custom profile's own settings over
-/// the app's TUN overrides, or the app's overrides for any other profile.
+/// Only custom profiles take app-level overrides; file/URL and script
+/// profiles are governed strictly by the script and YAML itself.
 
 @ProviderFor(profileOverrides)
 final profileOverridesProvider = ProfileOverridesFamily._();
 
-/// What the user set over the profile: a custom profile's own settings over
-/// the app's TUN overrides, or the app's overrides for any other profile.
+/// Only custom profiles take app-level overrides; file/URL and script
+/// profiles are governed strictly by the script and YAML itself.
 
 final class ProfileOverridesProvider
     extends
@@ -3715,8 +3723,8 @@ final class ProfileOverridesProvider
           ProfileOverrides
         >
     with $Provider<ProfileOverrides> {
-  /// What the user set over the profile: a custom profile's own settings over
-  /// the app's TUN overrides, or the app's overrides for any other profile.
+  /// Only custom profiles take app-level overrides; file/URL and script
+  /// profiles are governed strictly by the script and YAML itself.
   ProfileOverridesProvider._({
     required ProfileOverridesFamily super.from,
     required int? super.argument,
@@ -3768,10 +3776,10 @@ final class ProfileOverridesProvider
   }
 }
 
-String _$profileOverridesHash() => r'2df5e22d0d782b85bf22a0206b6066c26e77bd18';
+String _$profileOverridesHash() => r'0dae9c8e13dbe1ddd82de2c0f786316f2862108b';
 
-/// What the user set over the profile: a custom profile's own settings over
-/// the app's TUN overrides, or the app's overrides for any other profile.
+/// Only custom profiles take app-level overrides; file/URL and script
+/// profiles are governed strictly by the script and YAML itself.
 
 final class ProfileOverridesFamily extends $Family
     with $FunctionalFamilyOverride<ProfileOverrides, int?> {
@@ -3784,8 +3792,8 @@ final class ProfileOverridesFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// What the user set over the profile: a custom profile's own settings over
-  /// the app's TUN overrides, or the app's overrides for any other profile.
+  /// Only custom profiles take app-level overrides; file/URL and script
+  /// profiles are governed strictly by the script and YAML itself.
 
   ProfileOverridesProvider call(int? profileId) =>
       ProfileOverridesProvider._(argument: profileId, from: this);
@@ -3848,7 +3856,7 @@ final class SetupStateProvider
   }
 }
 
-String _$setupStateHash() => r'bc219fedd46b16fdbd0a1c9a7838b11af18cbbb2';
+String _$setupStateHash() => r'bdeaa73ed9cf3543e4bb669132598ea8948cd8c0';
 
 final class SetupStateFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SetupState>, int?> {

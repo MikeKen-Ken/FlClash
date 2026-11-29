@@ -44,6 +44,13 @@ void selectGroupProxy(
       }
       return;
     }
+    if (groupType == GroupType.Selector &&
+        !allowSingleTapUnpin &&
+        proxy != null &&
+        currentProxyName == proxyName) {
+      ref.read(proxiesActionProvider.notifier).proxyDelayTest(proxy, testUrl);
+      return;
+    }
     final nextProxyName = switch (isComputedSelected) {
       true => currentProxyName == proxyName ? '' : proxyName,
       false => proxyName,
@@ -339,6 +346,9 @@ class _DelayTextState extends ConsumerState<_DelayText> {
     final delay = ref.watch(
       delayProvider(proxyName: widget.proxy.name, testUrl: widget.testUrl),
     );
+    final effectiveDelayMs = ref.watch(
+      effectiveDelayByProxyProvider.select((map) => map[widget.proxy.name]),
+    );
     final phase = ref.watch(
       delayTestPhaseProvider(
         proxyName: widget.proxy.name,
@@ -387,8 +397,15 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                       context,
                       Text(
                         delay > 0
-                            ? '$delay ms'
-                            : delayFailureText(delay, context.appLocalizations),
+                            ? (effectiveDelayMs != null
+                                  ? '$delay ms · ~$effectiveDelayMs'
+                                  : '$delay ms')
+                            : (effectiveDelayMs != null
+                                  ? '${delayFailureText(delay, context.appLocalizations)} · ~$effectiveDelayMs'
+                                  : delayFailureText(
+                                      delay,
+                                      context.appLocalizations,
+                                    )),
                         maxLines: 1,
                         style: AppTextStyle.caption2
                             .of(context, emphasized: true)

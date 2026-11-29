@@ -108,8 +108,11 @@ class DiySessionNotifier extends Notifier<DiySessionState> {
     await _tryApplyHotRules();
   }
 
+  Future<void> onOutboundModeChanged(Mode mode) => _tryApplyHotRules();
+
   Future<void> _tryApplyHotRules() async {
-    if (ref.read(currentProfileIdProvider) == null) {
+    if (ref.read(currentProfileIdProvider) == null ||
+        ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }
     try {
@@ -126,10 +129,12 @@ class DiySessionNotifier extends Notifier<DiySessionState> {
     }
     final setupAction = ref.read(setupActionProvider.notifier);
     final baseYaml = await setupAction.getProfileWithId(profileId);
+    final outboundMode = ref.read(patchClashConfigProvider).mode;
     final payload = buildSessionRulesOverlayYaml(
       baseRuntimeYaml: baseYaml,
       rules: state.rules,
       offlineMode: state.offlineMode,
+      outboundMode: outboundMode,
       adsBlockEnabled: state.adsBlockEnabled,
       lanPolicy: ref.read(lanDevicePolicyProvider),
     );

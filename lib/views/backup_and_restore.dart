@@ -249,6 +249,7 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
     final appLocalizations = context.appLocalizations;
     final dav = ref.watch(davSettingProvider);
     final runtimeInterval = ref.watch(runtimeYamlAutoIntervalProvider);
+    final autoBackup = ref.watch(autoBackupSettingsProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.backup_restore));
     return Scaffold(
       isLoading: isLoading,
@@ -324,6 +325,37 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
                   },
                   title: Text(appLocalizations.restore),
                 ),
+                ListItem.toggle(
+                  title: const Text('Auto backup (wall-clock)'),
+                  subtitle: Text(
+                    autoBackup.lastSuccessAtMs != null
+                        ? 'Last: ${DateTime.fromMillisecondsSinceEpoch(autoBackup.lastSuccessAtMs!).showFull}'
+                        : 'Uploads full backup on wall-clock schedule',
+                  ),
+                  value: autoBackup.enabled,
+                  onChanged: (value) {
+                    unawaited(
+                      ref
+                          .read(autoBackupSettingsProvider.notifier)
+                          .setSettings(enabled: value),
+                    );
+                  },
+                ),
+                if (autoBackup.enabled)
+                  ListItem<int>.options(
+                    title: const Text('Auto backup interval'),
+                    subtitle: Text('${autoBackup.hours}h'),
+                    options: autoBackupIntervalOptionsHours,
+                    value: autoBackup.hours,
+                    textBuilder: (hours) => '${hours}h',
+                    onChanged: (hours) {
+                      unawaited(
+                        ref
+                            .read(autoBackupSettingsProvider.notifier)
+                            .setSettings(hours: hours),
+                      );
+                    },
+                  ),
               ],
             ],
           ),

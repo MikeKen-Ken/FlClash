@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -38,12 +40,8 @@ class IntranetIpCard extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final localIp = ref.watch(localIpProvider);
-    final allowLan = ref.watch(
-      patchClashConfigProvider.select((state) => state.allowLan),
-    );
-    final port = ref.watch(
-      patchClashConfigProvider.select((state) => state.mixedPort),
-    );
+    final allowLan = ref.watch(effectiveAllowLanProvider);
+    final port = ref.watch(effectiveMixedPortProvider);
     final figure = mobile
         ? (style: AppTextStyle.title1, top: 12.0)
         : density.isCompact
@@ -71,9 +69,41 @@ class IntranetIpCard extends ConsumerWidget {
         : allowLan
         ? '$localIp:$port'
         : localIp;
-    void change(bool value) => ref
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(allowLan: value));
+    void change(bool value) {
+      final appliedStrict = ref.read(appliedProfileNetworkProvider).strictRoute;
+      final overrideStrict = ref
+          .read(patchClashConfigProvider)
+          .tunOverride
+          .strictRoute;
+      final hadStrict = appliedStrict || overrideStrict;
+      unawaited(
+        ref
+            .read(lanRuntimeOverridesProvider.notifier)
+            .setAllowLanOverride(
+              value,
+              disableStrictRouteForLan: value && hadStrict,
+            ),
+      );
+      if (value && overrideStrict) {
+        final current = ref.read(patchClashConfigProvider);
+        ref.read(patchClashConfigProvider.notifier).value =
+            applyAllowLanWithStrictRouteMutex(current, true);
+      } else {
+        ref
+            .read(patchClashConfigProvider.notifier)
+            .update((state) => state.copyWith(allowLan: value));
+      }
+      if (value && hadStrict) {
+        ref
+            .read(setupActionProvider.notifier)
+            .applyProfileDebounce(force: true, silence: true);
+        dialogs.showBanner(
+          'Strict route disabled while Allow LAN is enabled',
+          level: BannerLevel.warning,
+        );
+      }
+    }
+
     return DashboardCard(
       semanticLabel: appLocalizations.intranetIP,
       child: Column(

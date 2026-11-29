@@ -18,6 +18,7 @@ import 'add.dart';
 import 'edit.dart';
 import 'preview.dart';
 import 'profile_card_diy.dart';
+import 'runtime_yaml_menu.dart';
 
 double get _profileItemHeight {
   final measure = globalState.measure;
@@ -85,6 +86,14 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                   ? 'Update all & merge'
                   : context.appLocalizations.update,
             ),
+            if (hasMergeTarget)
+              IconButtonData(
+                glyph: AppGlyphs.puzzle,
+                onPressed: () {
+                  unawaited(runProfileMergeWithBanner(ref));
+                },
+                tooltip: 'Merge subscriptions',
+              ),
             IconButtonData(
               glyph: AppGlyphs.sort,
               onPressed: () {
@@ -111,9 +120,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final spacing = cardSpacingOf(context, ref.watch(viewModeProvider));
         final picker = widget.picker;
         final lockedLocalId = findMergeTargetProfile(state.profiles)?.id;
-        if (!picker &&
-            lockedLocalId != null &&
-            state.currentProfileId != lockedLocalId) {
+        if (lockedLocalId != null && state.currentProfileId != lockedLocalId) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             final latestProfiles = ref.read(profilesProvider);
@@ -136,6 +143,13 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
           actions: state.profiles.isEmpty || picker
               ? null
               : [
+                  RuntimeYamlQuickMenu(
+                    builder: (open) => IconButton(
+                      tooltip: 'Runtime YAML & LAN Share',
+                      onPressed: open,
+                      icon: const GlyphIcon(AppGlyphs.cloudSync),
+                    ),
+                  ),
                   AddProfileMenu(
                     builder: (open) => IconButton(
                       tooltip: appLocalizations.addProfile,
@@ -161,10 +175,8 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
             ),
             child: _ProfilesGrid(
               profiles: state.profiles,
-              currentProfileId: picker
-                  ? state.currentProfileId
-                  : (lockedLocalId ?? state.currentProfileId),
-              allowProfileSelect: picker || lockedLocalId == null,
+              currentProfileId: lockedLocalId ?? state.currentProfileId,
+              allowProfileSelect: lockedLocalId == null,
               spacing: spacing,
               revealsSelected: !picker,
             ),
@@ -308,11 +320,15 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
           itemCount: profiles.length,
           itemBuilder: (context, index) {
             final profile = profiles[index];
+            final canSelectCard =
+                widget.allowProfileSelect &&
+                profile.type == ProfileType.file &&
+                !isLocalMergeBackupProfile(profile);
             return ProfileItem(
               key: ValueKey(profile.id),
               profile: profile,
               groupValue: widget.currentProfileId,
-              allowProfileSelect: widget.allowProfileSelect,
+              allowProfileSelect: canSelectCard,
               mergeIncludeEnabled: isMergeSourceAt(profiles, index),
               onChanged: (profileId) {
                 ref.read(currentProfileIdProvider.notifier).value = profileId;
@@ -483,6 +499,7 @@ class ProfileItem extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     required DiyProfileMeta meta,
+    required ProfileActivationRecord activation,
   }) {
     final appLocalizations = context.appLocalizations;
     final isUrl = profile.type == ProfileType.url;
@@ -491,6 +508,14 @@ class ProfileItem extends ConsumerWidget {
       mergeInclusionProvider.select((m) => m[profile.id] != false),
     );
     return [
+      if (activation.canRetryActivate)
+        PopupMenuItem(
+          glyph: AppGlyphs.bolt,
+          label: 'Retry activation (no download)',
+          onPressed: () {
+            unawaited(retryProfileActivationWithBanner(ref, profile.id));
+          },
+        ),
       if (meta.homeUrl.isNotEmpty)
         PopupMenuItem(
           glyph: AppGlyphs.openExternal,
@@ -614,16 +639,24 @@ class ProfileItem extends ConsumerWidget {
         (m) => m[profile.id] ?? const DiyProfileMeta(),
       ),
     );
+    final activation = ref.watch(
+      diyProfileActivationProvider.select(
+        (m) => m[profile.id] ?? const ProfileActivationRecord(),
+      ),
+    );
     final mergeIncluded =
         mergeIncludeEnabled &&
         ref.watch(mergeInclusionProvider.select((m) => m[profile.id] != false));
     return ContextMenuRegion(
-      menuItems: isUpdating ? null : _menuItems(context, ref, meta: meta),
+      menuItems: isUpdating
+          ? null
+          : _menuItems(context, ref, meta: meta, activation: activation),
       child: Card(
         enterActionsOnRight: true,
         radius: AppCorner.xl,
         isSelected: isSelected,
-        onPressed: allowProfileSelect ? () => onChanged(profile.id) : () {},
+        inert: !allowProfileSelect,
+        onPressed: allowProfileSelect ? () => onChanged(profile.id) : null,
         child: ListItem(
           key: Key(profile.id.toString()),
           minTileHeight: _profileItemHeight,
@@ -653,6 +686,13 @@ class ProfileItem extends ConsumerWidget {
                 onSync: () {
                   unawaited(updateProfile(ref));
                 },
+                onRetryActivate: activation.canRetryActivate
+                    ? () {
+                        unawaited(
+                          retryProfileActivationWithBanner(ref, profile.id),
+                        );
+                      }
+                    : null,
               ),
               if (profile.type == ProfileType.custom)
                 _GroupsCountChip(profileId: profile.id)
@@ -671,6 +711,7 @@ class ProfileItem extends ConsumerWidget {
             primaryLabel: _subtitle(context),
             meta: meta,
             usage: subscriptionInfo?.usage,
+            activation: activation,
           ),
         ),
       ),

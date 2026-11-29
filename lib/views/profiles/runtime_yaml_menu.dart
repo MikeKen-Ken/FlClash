@@ -14,6 +14,20 @@ abstract final class RuntimeYamlMenu {
       _buildRuntimeYamlSubItems(ref);
 }
 
+class RuntimeYamlQuickMenu extends ConsumerWidget {
+  const RuntimeYamlQuickMenu({super.key, required this.builder});
+
+  final Widget Function(PopupOpen open) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupAnchor(
+      targetBuilder: builder,
+      popupBuilder: (_) => PopupMenu(items: _buildRuntimeYamlSubItems(ref)),
+    );
+  }
+}
+
 List<PopupMenuItem> _buildRuntimeYamlSubItems(WidgetRef ref) {
   final dav = ref.watch(davSettingProvider);
   final runtimeInterval = ref.watch(runtimeYamlAutoIntervalProvider);

@@ -3,12 +3,14 @@ import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/mitm_network.dart';
+import 'package:fl_clash/common/script_first_config.dart';
 import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/diy_lan.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/views/navigation.dart';
@@ -16,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:riverpod/riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/test_profiles.dart';
 
@@ -23,6 +26,7 @@ void main() {
   late ProviderContainer container;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     navigationPort = navigation;
     addTearDown(() => navigationPort = null);
     container = ProviderContainer(
@@ -63,12 +67,12 @@ void main() {
     container
         .read(patchClashConfigProvider.notifier)
         .update((state) => state.copyWith(mode: Mode.global));
-    expect(container.read(currentGroupsStateProvider).value, hasLength(3));
+    expect(container.read(currentGroupsStateProvider).value, hasLength(1));
 
     container
         .read(patchClashConfigProvider.notifier)
         .update((state) => state.copyWith(mode: Mode.direct));
-    expect(container.read(currentGroupsStateProvider).value, isEmpty);
+    expect(container.read(currentGroupsStateProvider).value, hasLength(1));
   });
 
   test('a GLOBAL group of the profile\'s own shows in rule mode', () {
@@ -871,11 +875,9 @@ void main() {
         .read(networkSettingProvider.notifier)
         .update((state) => state.copyWith(bypassPrivateRoute: false));
     container
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            tun: state.tun.copyWith(routeAddress: const ['10.0.0.0/8']),
-          ),
+        .read(appliedProfileNetworkProvider.notifier)
+        .setExtracted(
+          const ExtractedProfileNetworkConfig(routeAddress: ['10.0.0.0/8']),
         );
     await container.read(vpnOptionsProvider.future);
     expect(container.read(sharedStateProvider).vpnOptions?.routeAddress, [
@@ -884,10 +886,8 @@ void main() {
     ]);
 
     container
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(tun: state.tun.copyWith(routeAddress: [])),
-        );
+        .read(appliedProfileNetworkProvider.notifier)
+        .setExtracted(const ExtractedProfileNetworkConfig());
     container
         .read(networkSettingProvider.notifier)
         .update((state) => state.copyWith(bypassPrivateRoute: true));
@@ -929,11 +929,9 @@ void main() {
     expect(vpn.routeAddress, contains('::/0'));
 
     scoped
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            tun: state.tun.copyWith(routeAddress: const ['192.168.0.0/16']),
-          ),
+        .read(appliedProfileNetworkProvider.notifier)
+        .setExtracted(
+          const ExtractedProfileNetworkConfig(routeAddress: ['192.168.0.0/16']),
         );
     vpn = await scoped.read(vpnOptionsProvider.future);
     expect(
@@ -967,10 +965,10 @@ void main() {
     expect(computed, isEmpty);
 
     container
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            tun: state.tun.copyWith(routeExcludeAddress: ['10.0.0.0/8']),
+        .read(appliedProfileNetworkProvider.notifier)
+        .setExtracted(
+          const ExtractedProfileNetworkConfig(
+            routeExcludeAddress: ['10.0.0.0/8'],
           ),
         );
     await container.read(vpnRouteAddressProvider.future);
@@ -984,20 +982,16 @@ void main() {
         .read(networkSettingProvider.notifier)
         .update((state) => state.copyWith(bypassPrivateRoute: false));
     container
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            tun: state.tun.copyWith(routeAddress: const ['10.0.0.0/8']),
-          ),
+        .read(appliedProfileNetworkProvider.notifier)
+        .setExtracted(
+          const ExtractedProfileNetworkConfig(routeAddress: ['10.0.0.0/8']),
         );
     await container.read(vpnOptionsProvider.future);
 
     container
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            tun: state.tun.copyWith(routeAddress: const ['172.16.0.0/12']),
-          ),
+        .read(appliedProfileNetworkProvider.notifier)
+        .setExtracted(
+          const ExtractedProfileNetworkConfig(routeAddress: ['172.16.0.0/12']),
         );
     expect(container.read(sharedStateProvider).vpnOptions?.routeAddress, [
       '10.0.0.0/8',
@@ -1031,7 +1025,7 @@ void main() {
         );
     await container.read(vpnOptionsProvider.future);
     expect(container.read(sharedStateProvider).vpnOptions?.systemProxy, false);
-    expect(container.read(updateParamsProvider).authentication, ['user:pass']);
+    expect(container.read(updateParamsProvider).authentication, isNull);
 
     container
         .read(networkSettingProvider.notifier)
@@ -1042,7 +1036,7 @@ void main() {
         );
     await container.read(vpnOptionsProvider.future);
     expect(container.read(sharedStateProvider).vpnOptions?.systemProxy, true);
-    expect(container.read(updateParamsProvider).authentication, isEmpty);
+    expect(container.read(updateParamsProvider).authentication, isNull);
   });
 
   if (rsFeature) {

@@ -8,6 +8,7 @@ import (
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/networkrecovery"
+	"github.com/metacubex/mihomo/tunnel"
 )
 
 type cachedProxyReorderAble interface {
@@ -58,6 +59,9 @@ func handleRulesApplyOnly(params RulesApplyOnlyParams) error {
 		return err
 	}
 	executor.ApplyRulesOnly(cfg)
+	if cfg.General != nil {
+		tunnel.SetLanDeviceLimit(cfg.General.LanMaxDevices, cfg.General.LanOverLimitAction)
+	}
 	return nil
 }
 

@@ -89,24 +89,20 @@ void main() {
       expect(config.geoXUrl, {GeoResource.MMDB: 'https://example.com/mmdb'});
     });
 
-    test('toUpdateParams sends geoXUrl to the Core under geox-url', () {
-      final params =
-          const PatchClashConfig(
-            geoXUrl: {
-              GeoResource.MMDB: 'https://example.com/geoip.metadb',
-              GeoResource.GEOSITE: 'https://example.com/geosite.dat',
-            },
-          ).toUpdateParams(
-            authentication: const [],
-            options: const CoreOptions(testUrl: ''),
-          );
+    test(
+      'toUpdateParams omits geox-url by default so script values survive',
+      () {
+        final params = const PatchClashConfig(
+          geoXUrl: {
+            GeoResource.MMDB: 'https://example.com/geoip.metadb',
+            GeoResource.GEOSITE: 'https://example.com/geosite.dat',
+          },
+        ).toUpdateParams(options: const CoreOptions(testUrl: ''));
 
-      final json = jsonDecode(jsonEncode(params)) as Map<String, Object?>;
-      expect(json['geox-url'], {
-        'mmdb': 'https://example.com/geoip.metadb',
-        'geosite': 'https://example.com/geosite.dat',
-      });
-    });
+        final json = jsonDecode(jsonEncode(params)) as Map<String, Object?>;
+        expect(json['geox-url'], isEmpty);
+      },
+    );
 
     test('toUpdateParams sends the Core options under options', () {
       final params = const PatchClashConfig().toUpdateParams(
@@ -137,7 +133,7 @@ void main() {
         () => props.toJson(),
         AppSettingProps.fromJson,
       );
-      expect(restored.onlyStatisticsProxy, false);
+      expect(restored.onlyStatisticsProxy, true);
       expect(restored.autoLaunch, false);
       expect(restored.silentLaunch, false);
       expect(restored.autoRun, false);
@@ -342,7 +338,7 @@ void main() {
     test('safeFromJson returns default on null', () {
       final result = AppSettingProps.safeFromJson(null);
       expect(result, isA<AppSettingProps>());
-      expect(result.onlyStatisticsProxy, false);
+      expect(result.onlyStatisticsProxy, true);
     });
 
     test('safeFromJson returns default on invalid JSON', () {
@@ -426,7 +422,7 @@ void main() {
       const props = NetworkProps();
       expect(props.systemProxy, true);
       expect(props.bypassDomain, defaultBypassDomain);
-      expect(props.bypassPrivateRoute, true);
+      expect(props.bypassPrivateRoute, false);
       expect(props.appendSystemDns, false);
     });
 
@@ -625,16 +621,15 @@ void main() {
     );
 
     test(
-      'live update params default geo auto-update on and preserve false',
+      'live update params omit geo auto-update so script values are kept',
       () {
         final params = const PatchClashConfig().toUpdateParams(
-          authentication: const [],
           options: const CoreOptions(testUrl: ''),
         );
         final json = jsonDecode(jsonEncode(params)) as Map<String, Object?>;
-        expect(json.remove('geo-auto-update'), isTrue);
-        expect(UpdateParams.fromJson(json).geoAutoUpdate, isTrue);
-        expect(UpdateParams.fromJson(json).geoUpdateInterval, 24);
+        expect(json.containsKey('geo-auto-update'), isFalse);
+        expect(UpdateParams.fromJson(json).geoAutoUpdate, isNull);
+        expect(UpdateParams.fromJson(json).geoUpdateInterval, isNull);
         json['geo-auto-update'] = false;
         expect(UpdateParams.fromJson(json).geoAutoUpdate, isFalse);
       },
@@ -771,17 +766,17 @@ void main() {
       },
     );
 
-    test('reaches the Core through the update params', () {
-      final params = open
-          .copyWith(secret: 'abc')
-          .toUpdateParams(
-            authentication: const [],
-            options: const CoreOptions(testUrl: ''),
-          );
+    test(
+      'leaves controller secret out of live update params (script-first)',
+      () {
+        final params = open
+            .copyWith(secret: 'abc')
+            .toUpdateParams(options: const CoreOptions(testUrl: ''));
 
-      expect(params.secret, 'abc');
-      expect(params.toJson()['secret'], 'abc');
-    });
+        expect(params.secret, isNull);
+        expect(params.toJson().containsKey('secret'), isFalse);
+      },
+    );
   });
 
   group('PatchClashConfig general overrides', () {
@@ -792,22 +787,19 @@ void main() {
       ...changes,
     };
 
-    test('a legacy config keeps overriding what it used to, defaults '
-        'included', () {
-      final config = PatchClashConfig.fromJson(
-        savedBefore({'tcp-concurrent': false}),
-      );
+    test(
+      'a legacy config does not force legacy general overrides onto scripts',
+      () {
+        final config = PatchClashConfig.fromJson(
+          savedBefore({'tcp-concurrent': false}),
+        );
 
-      expect(config.generalOverrideKeys, {
-        GeneralOverrideKey.unifiedDelay,
-        GeneralOverrideKey.tcpConcurrent,
-        GeneralOverrideKey.ipv6,
-        GeneralOverrideKey.geodataLoader,
-      });
-      expect(config.tcpConcurrent, false);
-      expect(config.ipv6, false);
-      expect(config.unifiedDelay, true);
-    });
+        expect(config.generalOverrideKeys, isEmpty);
+        expect(config.tcpConcurrent, false);
+        expect(config.ipv6, false);
+        expect(config.unifiedDelay, true);
+      },
+    );
 
     test('saved keys are taken as they are', () {
       final config = PatchClashConfig.fromJson({
@@ -818,23 +810,23 @@ void main() {
       expect(config.generalOverrideKeys, {GeneralOverrideKey.unifiedDelay});
     });
 
-    test('only picked keys reach the Core live', () {
-      final json = defaultClashConfig
-          .copyWith(
-            ipv6: true,
-            tcpConcurrent: false,
-            generalOverrideKeys: {GeneralOverrideKey.ipv6},
-          )
-          .toUpdateParams(
-            authentication: const [],
-            options: const CoreOptions(testUrl: ''),
-          )
-          .toJson();
+    test(
+      'live update params omit general overrides so script values survive',
+      () {
+        final json = defaultClashConfig
+            .copyWith(
+              ipv6: true,
+              tcpConcurrent: false,
+              generalOverrideKeys: {GeneralOverrideKey.ipv6},
+            )
+            .toUpdateParams(options: const CoreOptions(testUrl: ''))
+            .toJson();
 
-      expect(json['ipv6'], true);
-      expect(json['tcp-concurrent'], isNull);
-      expect(json['unified-delay'], isNull);
-    });
+        expect(json.containsKey('ipv6'), isFalse);
+        expect(json['tcp-concurrent'], isNull);
+        expect(json['unified-delay'], isNull);
+      },
+    );
 
     test('picking a key reloads the profile', () {
       final picked = defaultClashConfig.copyWith(
@@ -1282,7 +1274,7 @@ void main() {
 
     test('realFromJson handles null', () {
       final result = Config.realFromJson(null);
-      expect(result.appSettingProps.onlyStatisticsProxy, false);
+      expect(result.appSettingProps.onlyStatisticsProxy, true);
     });
 
     test('a fresh config ships valid, distinct default hotkeys', () {

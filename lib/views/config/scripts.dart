@@ -10,6 +10,7 @@ import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/diy_profiles.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -44,6 +45,12 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
     );
     if (res != true || !mounted) {
       return;
+    }
+    if (ref.read(globalScriptIdProvider) == script.id) {
+      unawaited(ref.read(globalScriptIdProvider.notifier).setScriptId(null));
+      ref
+          .read(setupActionProvider.notifier)
+          .applyProfileDebounce(force: true, silence: true);
     }
     ref.read(scriptsActionProvider.notifier).deleteScript(script.id);
     unawaited(_clearEffect(script.id));
@@ -333,11 +340,55 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
     final appLocalizations = context.appLocalizations;
     final scriptsState = ref.watch(scriptsProvider);
     final scripts = scriptsState.value ?? [];
+    final globalScriptId = ref.watch(globalScriptIdProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.scripts));
     return Scaffold(
       canSort: scripts.length > 1,
       isLoading: isLoading,
       actions: [
+        if (scripts.isNotEmpty)
+          PopupAnchor(
+            targetBuilder: (open) {
+              return IconButton(
+                tooltip: 'Global script',
+                onPressed: open,
+                icon: const GlyphIcon(AppGlyphs.sliders),
+              );
+            },
+            popupBuilder: (_) => PopupMenu(
+              items: [
+                PopupMenuItem(
+                  label: '${appLocalizations.none} (per-profile only)',
+                  checked: globalScriptId == null,
+                  onPressed: () {
+                    unawaited(
+                      ref
+                          .read(globalScriptIdProvider.notifier)
+                          .setScriptId(null),
+                    );
+                    ref
+                        .read(setupActionProvider.notifier)
+                        .applyProfileDebounce(force: true, silence: true);
+                  },
+                ),
+                for (final script in scripts)
+                  PopupMenuItem(
+                    label: script.label,
+                    checked: globalScriptId == script.id,
+                    onPressed: () {
+                      unawaited(
+                        ref
+                            .read(globalScriptIdProvider.notifier)
+                            .setScriptId(script.id),
+                      );
+                      ref
+                          .read(setupActionProvider.notifier)
+                          .applyProfileDebounce(force: true, silence: true);
+                    },
+                  ),
+              ],
+            ),
+          ),
         PopupAnchor(
           targetBuilder: (open) {
             return IconButton(

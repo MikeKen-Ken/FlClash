@@ -16,12 +16,14 @@ import (
 
 	"github.com/metacubex/mihomo/adapter/inbound"
 	"github.com/metacubex/mihomo/adapter/provider"
+	P "github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub/route"
 	authStore "github.com/metacubex/mihomo/listener/auth"
+	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
 )
@@ -1062,5 +1064,40 @@ func TestTestDelayStopsQueueingOnceTheTimeoutIsSpent(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("handleTestDelay outlived the timeout it was given, waiting for a slot")
+	}
+}
+
+func TestUpdateConfigPreservesScriptFieldsOnEnableToggle(t *testing.T) {
+	withCurrentConfig(t, &config.Config{
+		General: &config.General{
+			FindProcessMode: P.FindProcessAlways,
+			Mode:            tunnel.Rule,
+			Tun: LC.Tun{
+				Enable: false,
+				Device: "vEthernet",
+				Stack:  constant.TunMixed,
+			},
+		},
+		Controller: &config.Controller{},
+	})
+
+	var params UpdateParams
+	if err := json.Unmarshal([]byte(`{"tun":{"enable":true},"options":{"test-url":""}}`), &params); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if err := updateConfig(&params); err != nil {
+		t.Fatalf("updateConfig error: %v", err)
+	}
+	if !currentConfig.General.Tun.Enable {
+		t.Error("Tun.Enable stayed false")
+	}
+	if currentConfig.General.Tun.Device != "vEthernet" {
+		t.Errorf("Tun.Device = %q, want vEthernet", currentConfig.General.Tun.Device)
+	}
+	if currentConfig.General.Tun.Stack != constant.TunMixed {
+		t.Errorf("Tun.Stack = %v, want mixed", currentConfig.General.Tun.Stack)
+	}
+	if currentConfig.General.FindProcessMode != P.FindProcessAlways {
+		t.Errorf("FindProcessMode = %v, want always", currentConfig.General.FindProcessMode)
 	}
 }

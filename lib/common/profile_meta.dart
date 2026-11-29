@@ -145,3 +145,97 @@ String? extractProfileHost(String url) {
   }
   return uri.host;
 }
+
+const diyProfileActivationPrefKey = 'diy.profiles.activationState';
+
+enum ProfileActivationPhase {
+  idle,
+  downloadFailed,
+  downloadedPendingActivation,
+  activated,
+  activationFailed;
+
+  static ProfileActivationPhase fromStorage(Object? raw) {
+    if (raw is String) {
+      for (final phase in values) {
+        if (phase.name == raw) return phase;
+      }
+    }
+    return ProfileActivationPhase.idle;
+  }
+}
+
+class ProfileActivationRecord {
+  final ProfileActivationPhase phase;
+  final int? lastActivatedAtMs;
+  final String lastError;
+
+  const ProfileActivationRecord({
+    this.phase = ProfileActivationPhase.idle,
+    this.lastActivatedAtMs,
+    this.lastError = '',
+  });
+
+  bool get isEmpty =>
+      phase == ProfileActivationPhase.idle &&
+      lastActivatedAtMs == null &&
+      lastError.trim().isEmpty;
+
+  bool get canRetryActivate =>
+      phase == ProfileActivationPhase.activationFailed ||
+      phase == ProfileActivationPhase.downloadedPendingActivation;
+
+  String? statusLabel() {
+    switch (phase) {
+      case ProfileActivationPhase.downloadFailed:
+        return lastError.isNotEmpty
+            ? 'Download failed: $lastError'
+            : 'Download failed';
+      case ProfileActivationPhase.downloadedPendingActivation:
+        return 'Downloaded · pending activation';
+      case ProfileActivationPhase.activationFailed:
+        return lastError.isNotEmpty
+            ? 'Activation failed: $lastError'
+            : 'Activation failed';
+      case ProfileActivationPhase.activated:
+      case ProfileActivationPhase.idle:
+        final ms = lastActivatedAtMs;
+        if (ms == null || ms <= 0) return null;
+        final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+        final mm = dt.month.toString().padLeft(2, '0');
+        final dd = dt.day.toString().padLeft(2, '0');
+        final hh = dt.hour.toString().padLeft(2, '0');
+        final min = dt.minute.toString().padLeft(2, '0');
+        return 'Activated $mm-$dd $hh:$min';
+    }
+  }
+
+  Map<String, Object?> toJson() => {
+    'phase': phase.name,
+    if (lastActivatedAtMs != null && lastActivatedAtMs! > 0)
+      'lastActivatedAtMs': lastActivatedAtMs,
+    if (lastError.trim().isNotEmpty) 'lastError': lastError.trim(),
+  };
+
+  factory ProfileActivationRecord.fromJson(Map<String, Object?> json) {
+    final rawMs = json['lastActivatedAtMs'];
+    final parsedMs = rawMs is num ? rawMs.toInt() : null;
+    return ProfileActivationRecord(
+      phase: ProfileActivationPhase.fromStorage(json['phase']),
+      lastActivatedAtMs: parsedMs != null && parsedMs > 0 ? parsedMs : null,
+      lastError: (json['lastError'] as String? ?? '').trim(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is ProfileActivationRecord &&
+            other.phase == phase &&
+            other.lastActivatedAtMs == lastActivatedAtMs &&
+            other.lastError == lastError;
+  }
+
+  @override
+  int get hashCode => Object.hash(phase, lastActivatedAtMs, lastError);
+}

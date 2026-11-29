@@ -5,6 +5,8 @@ const defaultDelayTimeoutPresetMs = 5000;
 const delayConcurrencyPresets = [30, 50, 100, 150, 200];
 const defaultDelayConcurrencyPreset = 50;
 const delayConcurrencyPrefKey = 'diy.delayTestConcurrency';
+const slowNodeThresholdPresetsMs = [0, 300, 500, 800, 1000, 1500, 2000];
+const slowNodeThresholdPrefKey = 'diy.slowNodeThresholdMs';
 
 typedef SiteConnectivityTarget = ({String name, String url});
 

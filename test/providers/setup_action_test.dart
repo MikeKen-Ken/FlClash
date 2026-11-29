@@ -14,6 +14,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/diy_lan.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/scheduler.dart';
@@ -23,6 +24,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart';
 import 'package:riverpod/riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yaml/yaml.dart';
 
 import '../helpers/app_paths.dart';
@@ -179,6 +181,7 @@ void main() {
   late ProviderContainer container;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     action = TestSetupAction();
     container = ProviderContainer(
       overrides: [
@@ -1021,45 +1024,57 @@ void main() {
       final params =
           verify(() => core.updateConfig(captureAny())).captured.single
               as UpdateParams;
-      expect(params.tun.enable, isFalse);
+      expect(params.tun?.enable, isFalse);
       expect(scopedAction.authorizeCalls, 0);
     });
 
-    test('safe mode closes the external controller', () async {
-      final core = _MockCoreHandlerInterface();
-      when(() => core.updateConfig(any())).thenAnswer((_) async {});
-      final scopedAction = TestSetupAction();
-      final scoped = ProviderContainer(
-        overrides: [
-          profilesProvider.overrideWith(TestProfiles.new),
-          setupActionProvider.overrideWith(() => scopedAction),
-          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-          safeModeProvider.overrideWithValue(true),
-        ],
-      );
-      addTearDown(scoped.dispose);
-      scoped.read(setupActionProvider.notifier);
-      scoped
-          .read(patchClashConfigProvider.notifier)
-          .update(
-            (state) => state.copyWith(
-              externalController: ExternalControllerStatus.open,
-            ),
+    test(
+      'safe mode does not overwrite script external-controller in updateConfig',
+      () async {
+        final params = await (() async {
+          final core = _MockCoreHandlerInterface();
+          when(() => core.updateConfig(any())).thenAnswer((_) async {});
+          final scopedAction = TestSetupAction();
+          final scoped = ProviderContainer(
+            overrides: [
+              profilesProvider.overrideWith(TestProfiles.new),
+              setupActionProvider.overrideWith(() => scopedAction),
+              coreHandlerProvider.overrideWithValue(
+                CoreController.scoped(core),
+              ),
+              safeModeProvider.overrideWithValue(true),
+            ],
           );
+          addTearDown(scoped.dispose);
+          scoped.read(setupActionProvider.notifier);
+          scoped
+              .read(patchClashConfigProvider.notifier)
+              .update(
+                (state) => state.copyWith(
+                  externalController: ExternalControllerStatus.open,
+                ),
+              );
 
-      await scopedAction.updateConfig();
+          await scopedAction.updateConfig();
 
-      final params =
-          verify(() => core.updateConfig(captureAny())).captured.single
-              as UpdateParams;
-      expect(params.externalController, ExternalControllerStatus.close);
-      expect(
-        scoped.read(patchClashConfigProvider).externalController,
-        ExternalControllerStatus.open,
-      );
-    });
+          final captured =
+              verify(() => core.updateConfig(captureAny())).captured.single
+                  as UpdateParams;
+          expect(
+            scoped.read(patchClashConfigProvider).externalController,
+            ExternalControllerStatus.open,
+          );
+          return captured;
+        })();
 
-    Future<UpdateParams> updateWith(PatchClashConfig patchConfig) async {
+        expect(params.externalController, isNull);
+      },
+    );
+
+    Future<UpdateParams> updateWith(
+      PatchClashConfig patchConfig, {
+      LanRuntimeOverrides lanOverrides = const LanRuntimeOverrides(),
+    }) async {
       final core = _MockCoreHandlerInterface();
       when(() => core.updateConfig(any())).thenAnswer((_) async {});
       final scopedAction = TestSetupAction();
@@ -1073,6 +1088,16 @@ void main() {
       addTearDown(scoped.dispose);
       scoped.read(setupActionProvider.notifier);
       scoped.read(patchClashConfigProvider.notifier).value = patchConfig;
+      if (lanOverrides.mixedPortOverride != null) {
+        await scoped
+            .read(lanRuntimeOverridesProvider.notifier)
+            .setMixedPortOverride(lanOverrides.mixedPortOverride);
+      }
+      if (lanOverrides.allowLanOverride != null) {
+        await scoped
+            .read(lanRuntimeOverridesProvider.notifier)
+            .setAllowLanOverride(lanOverrides.allowLanOverride);
+      }
 
       await scopedAction.updateConfig();
 
@@ -1080,27 +1105,36 @@ void main() {
           as UpdateParams;
     }
 
-    test('hands the Core the controller secret with the address', () async {
-      final params = await updateWith(
-        const PatchClashConfig(
-          externalController: ExternalControllerStatus.open,
-          secret: 'abc',
-        ),
-      );
+    test(
+      'omits script-owned controller and secret in live updateConfig',
+      () async {
+        final params = await updateWith(
+          const PatchClashConfig(
+            externalController: ExternalControllerStatus.open,
+            secret: 'abc',
+          ),
+        );
 
-      expect(params.externalController, ExternalControllerStatus.open);
-      expect(params.secret, 'abc');
-    });
+        expect(params.externalController, isNull);
+        expect(params.secret, isNull);
+      },
+    );
 
-    test('never opens the controller without a secret', () async {
-      final params = await updateWith(
-        const PatchClashConfig(
-          externalController: ExternalControllerStatus.open,
-        ),
-      );
+    test(
+      'forwards explicit LAN port and allow-lan overrides when set',
+      () async {
+        final params = await updateWith(
+          const PatchClashConfig(),
+          lanOverrides: const LanRuntimeOverrides(
+            mixedPortOverride: 24680,
+            allowLanOverride: true,
+          ),
+        );
 
-      expect(params.externalController, ExternalControllerStatus.close);
-    });
+        expect(params.mixedPort, 24680);
+        expect(params.allowLan, isTrue);
+      },
+    );
   });
 
   group('recoverMissingProfile', () {
@@ -1175,27 +1209,27 @@ void main() {
       expect(scoped.read(currentProfileProvider)?.currentGroupName, 'Manual');
     });
 
-    test('global mode also selects the global group', () {
-      final profile = Profile.normal(
-        label: 'p',
-      ).copyWith(id: 1, currentGroupName: 'Manual');
-      final scoped = ProviderContainer(
-        overrides: [
-          profilesProvider.overrideWith(() => TestProfiles([profile])),
-          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-          setupActionProvider.overrideWith(TestSetupAction.new),
-        ],
-      );
-      addTearDown(scoped.dispose);
+    test(
+      'global mode keeps the user-selected group intact for rule-rewrite mode',
+      () {
+        final profile = Profile.normal(
+          label: 'p',
+        ).copyWith(id: 1, currentGroupName: 'Manual');
+        final scoped = ProviderContainer(
+          overrides: [
+            profilesProvider.overrideWith(() => TestProfiles([profile])),
+            currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+            setupActionProvider.overrideWith(TestSetupAction.new),
+          ],
+        );
+        addTearDown(scoped.dispose);
 
-      scoped.read(setupActionProvider.notifier).changeMode(Mode.global);
+        scoped.read(setupActionProvider.notifier).changeMode(Mode.global);
 
-      expect(scoped.read(patchClashConfigProvider).mode, Mode.global);
-      expect(
-        scoped.read(currentProfileProvider)?.currentGroupName,
-        GroupName.GLOBAL.name,
-      );
-    });
+        expect(scoped.read(patchClashConfigProvider).mode, Mode.global);
+        expect(scoped.read(currentProfileProvider)?.currentGroupName, 'Manual');
+      },
+    );
   });
 
   group('applyProfileDebounce', () {
@@ -1711,99 +1745,77 @@ void main() {
         for (final group in scoped.read(currentGroupsStateProvider).value)
           group.name,
       ];
-      void setHosts(Map<String, String> hosts) {
-        scoped
-            .read(patchClashConfigProvider.notifier)
-            .update((state) => state.copyWith(hosts: hosts));
-      }
+      Future<void> setPortOverride(int? port) => scoped
+          .read(lanRuntimeOverridesProvider.notifier)
+          .setMixedPortOverride(port);
 
-      final originalHosts = scoped.read(patchClashConfigProvider).hosts;
       expect(await setupAction.applyProfile(force: true), isTrue);
       expect(shownGroups(), ['Proxy']);
 
       rejecting = true;
-      setHosts({'example.com': 'not-an-address'});
+      await setPortOverride(24567);
       expect(await setupAction.applyProfile(), isFalse);
       expect(shownGroups(), isEmpty);
 
       rejecting = false;
-      setHosts(originalHosts);
+      await setPortOverride(null);
       expect(await setupAction.applyProfile(), isTrue);
       verify(() => core.setupConfig(any())).called(3);
       expect(shownGroups(), ['Proxy']);
     });
 
-    test('custom exits of a merged profile read its outbounds once per '
-        'profile file', () async {
-      final profile = Profile.normal(label: 'p');
-      final core = _MockCoreHandlerInterface();
-      var digest = 'd1';
-      when(() => core.getProfileBase(any())).thenAnswer(
-        (_) async => ProfileBase(
-          config: const {},
-          digest: digest,
-          matchRules: const ['MATCH,Final'],
-        ),
-      );
-      when(() => core.getProfileOutbounds(any())).thenAnswer(
-        (_) async => {
-          'proxies': [
-            {'name': 'HK', 'type': 'ss'},
-          ],
-          'proxy-groups': [
-            {'name': 'Final', 'type': 'select'},
-          ],
-        },
-      );
-      final pushed = <SetupParams>[];
-      when(() => core.setupConfig(any())).thenAnswer((invocation) async {
-        pushed.add(invocation.positionalArguments.single as SetupParams);
-      });
-      final scoped = ProviderContainer(
-        overrides: [
-          profilesProvider.overrideWith(() => TestProfiles([profile])),
-          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-          setupStateProvider.overrideWith(
-            (_, profileId) => nullProfileSetupState.copyWith(
-              profileId: profileId,
-              addedRules: const [
-                Rule(
-                  ruleAction: RuleAction.DOMAIN,
-                  content: 'a.example',
-                  ruleTarget: 'Media',
-                  customExit: true,
-                ),
-                Rule(
-                  ruleAction: RuleAction.DOMAIN,
-                  content: 'b.example',
-                  ruleTarget: 'AI',
-                  customExit: true,
-                ),
-              ],
-              exitTargets: const {'AI': 'HK', 'Media': 'Gone'},
-            ),
+    test(
+      'non-custom merged profile leaves rules & bulk sections untouched in Core',
+      () async {
+        final profile = Profile.normal(label: 'p');
+        final core = _MockCoreHandlerInterface();
+        when(() => core.getProfileBase(any())).thenAnswer(
+          (_) async => const ProfileBase(
+            config: {'mixed-port': 1},
+            digest: 'd1',
+            matchRules: ['MATCH,Final'],
+            proxies: 1,
+            proxyGroups: 1,
+            rules: 1,
           ),
-          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-          setupActionProvider.overrideWith(SetupAction.new),
-        ],
-      );
-      addTearDown(scoped.dispose);
-      final setupAction = scoped.read(setupActionProvider.notifier);
-      addTearDown(() => globalState.lastConfigCounts = null);
+        );
+        final pushed = <SetupParams>[];
+        when(() => core.setupConfig(any())).thenAnswer((invocation) async {
+          pushed.add(invocation.positionalArguments.single as SetupParams);
+        });
+        final scoped = ProviderContainer(
+          overrides: [
+            profilesProvider.overrideWith(() => TestProfiles([profile])),
+            currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+            setupStateProvider.overrideWith(
+              (_, profileId) => nullProfileSetupState.copyWith(
+                profileId: profileId,
+                addedRules: const [
+                  Rule(
+                    ruleAction: RuleAction.DOMAIN,
+                    content: 'a.example',
+                    ruleTarget: 'Media',
+                    customExit: true,
+                  ),
+                ],
+                exitTargets: const {'Media': 'HK'},
+              ),
+            ),
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            setupActionProvider.overrideWith(SetupAction.new),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        final setupAction = scoped.read(setupActionProvider.notifier);
+        addTearDown(() => globalState.lastConfigCounts = null);
 
-      expect(await setupAction.applyProfile(force: true), isTrue);
-      final overlay = loadYaml(pushed.last.base!.overlay) as YamlMap;
-      expect(overlay['rules'], [
-        'DOMAIN,a.example,Final',
-        'DOMAIN,b.example,HK',
-      ]);
-      await setupAction.applyProfile(force: true);
-      verify(() => core.getProfileOutbounds(any())).called(1);
-
-      digest = 'd2';
-      await setupAction.applyProfile(force: true);
-      verify(() => core.getProfileOutbounds(any())).called(1);
-    });
+        expect(await setupAction.applyProfile(force: true), isTrue);
+        final overlay = loadYaml(pushed.last.base!.overlay) as YamlMap;
+        expect(overlay['mixed-port'], 1);
+        expect(overlay.containsKey('rules'), isFalse);
+        verifyNever(() => core.getProfileOutbounds(any()));
+      },
+    );
 
     test('a profile file leaves its bulk sections in the Core and records '
         'what the Core was handed', () async {
@@ -1812,7 +1824,7 @@ void main() {
       var digest = 'first';
       when(() => core.getProfileBase(any())).thenAnswer(
         (_) async => ProfileBase(
-          config: const {'mixed-port': 1},
+          config: const {'mixed-port': 7890},
           digest: digest,
           matchRules: const ['MATCH,DIRECT', 'MATCH,Proxy'],
           proxies: 3,
@@ -1824,9 +1836,6 @@ void main() {
       when(() => core.setupConfig(any())).thenAnswer((invocation) async {
         pushed.add(invocation.positionalArguments.single as SetupParams);
       });
-      when(
-        () => core.getProfileOutbounds(any()),
-      ).thenAnswer((_) async => const <String, dynamic>{});
       final configFile = File(await appPath.configFilePath);
       await configFile.writeAsString('previous');
       final scoped = ProviderContainer(
@@ -1834,14 +1843,8 @@ void main() {
           profilesProvider.overrideWith(() => TestProfiles([profile])),
           currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
           setupStateProvider.overrideWith(
-            (_, profileId) => nullProfileSetupState.copyWith(
-              profileId: profileId,
-              addedRules: [
-                Rule.parse(
-                  'DOMAIN,added.test,MATCH',
-                ).copyWith(customExit: true),
-              ],
-            ),
+            (_, profileId) =>
+                nullProfileSetupState.copyWith(profileId: profileId),
           ),
           coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
           setupActionProvider.overrideWith(SetupAction.new),
@@ -1856,10 +1859,9 @@ void main() {
       final base = pushed.single.base!;
       expect(base.path, await appPath.getProfilePath(profile.id.toString()));
       final overlay = loadYaml(base.overlay) as YamlMap;
-      expect(overlay['rules'], ['DOMAIN,added.test,Proxy']);
-      expect(overlay['mixed-port'], isNot(1));
+      expect(overlay['mixed-port'], 7890);
       expect(await configFile.readAsString(), 'previous');
-      expect(globalState.lastConfigCounts, (groups: 2, proxies: 3, rules: 6));
+      expect(globalState.lastConfigCounts, (groups: 2, proxies: 3, rules: 5));
 
       await setupAction.applyProfile();
       expect(pushed, hasLength(1));
@@ -2280,57 +2282,58 @@ void main() {
       verify(() => core.readConfig(any())).called(1);
     });
 
-    test('puts the added rules ahead of what the script returns', () async {
-      final engine = scriptEvaluator;
-      addTearDown(() => scriptEvaluator = engine);
-      scriptEvaluator =
-          ({required String script, required String config}) async =>
-              json.encode({
-                'rules': ['DOMAIN,script.com,DIRECT', 'MATCH,FromScript'],
-              });
-      final script = await Script(
-        id: 78,
-        label: 'script',
-        lastUpdateTime: DateTime(2026),
-      ).save('const main = (config) => config;');
-      final core = _MockCoreHandlerInterface();
-      when(() => core.readConfig(any())).thenAnswer(
-        (_) async => {
-          'rules': ['MATCH,FromProfile'],
-        },
-      );
-      final scoped = ProviderContainer(
-        overrides: [
-          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-          setupActionProvider.overrideWith(SetupAction.new),
-        ],
-      );
-      addTearDown(scoped.dispose);
+    test(
+      'non-custom profile with script preserves script rules verbatim without injecting addedRules',
+      () async {
+        final engine = scriptEvaluator;
+        addTearDown(() => scriptEvaluator = engine);
+        scriptEvaluator =
+            ({required String script, required String config}) async =>
+                json.encode({
+                  'rules': ['DOMAIN,script.com,DIRECT', 'MATCH,FromScript'],
+                });
+        final script = await Script(
+          id: 78,
+          label: 'script',
+          lastUpdateTime: DateTime(2026),
+        ).save('const main = (config) => config;');
+        final core = _MockCoreHandlerInterface();
+        when(() => core.readConfig(any())).thenAnswer(
+          (_) async => {
+            'rules': ['MATCH,FromProfile'],
+          },
+        );
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            setupActionProvider.overrideWith(SetupAction.new),
+          ],
+        );
+        addTearDown(scoped.dispose);
 
-      final res = await scoped
-          .read(setupActionProvider.notifier)
-          .getProfile(
-            setupState: nullProfileSetupState.copyWith(
-              profileId: 5,
-              script: script,
-              addedRules: [
-                Rule.parse('DOMAIN,added.com,REJECT', id: 1),
-                Rule.parse(
-                  'DOMAIN,placeholder.com,MATCH',
-                  id: 2,
-                ).copyWith(customExit: true),
-              ],
-            ),
-            patchConfig: const PatchClashConfig(),
-          );
+        final res = await scoped
+            .read(setupActionProvider.notifier)
+            .getProfile(
+              setupState: nullProfileSetupState.copyWith(
+                profileId: 5,
+                script: script,
+                addedRules: [
+                  Rule.parse('DOMAIN,added.com,REJECT', id: 1),
+                  Rule.parse(
+                    'DOMAIN,placeholder.com,MATCH',
+                    id: 2,
+                  ).copyWith(customExit: true),
+                ],
+              ),
+              patchConfig: const PatchClashConfig(),
+            );
 
-      expect((loadYaml(res.yaml) as YamlMap)['rules'], [
-        'DOMAIN,added.com,REJECT',
-        'DOMAIN,placeholder.com,FromScript',
-        'DOMAIN,script.com,DIRECT',
-        'MATCH,FromScript',
-      ]);
-    });
+        expect((loadYaml(res.yaml) as YamlMap)['rules'], [
+          'DOMAIN,script.com,DIRECT',
+          'MATCH,FromScript',
+        ]);
+      },
+    );
 
     test(
       'a rejected setupConfig without a handoff reports failure, not success',

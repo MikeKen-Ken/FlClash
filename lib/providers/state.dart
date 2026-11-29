@@ -21,6 +21,10 @@ import 'app.dart';
 import 'config.dart';
 import 'core.dart';
 import 'database.dart';
+import 'diy_delay.dart';
+import 'diy_lan.dart';
+import 'diy_profiles.dart';
+import 'diy_sync.dart';
 import 'mitm.dart';
 
 part 'generated/state.g.dart';

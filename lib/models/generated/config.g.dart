@@ -21,7 +21,7 @@ _AppSettingProps _$AppSettingPropsFromJson(
   dashboardWidgets: json['dashboardWidgets'] == null
       ? defaultDashboardWidgets
       : dashboardWidgetsFromJson(json['dashboardWidgets'] as List?),
-  onlyStatisticsProxy: json['onlyStatisticsProxy'] as bool? ?? false,
+  onlyStatisticsProxy: json['onlyStatisticsProxy'] as bool? ?? true,
   showNotificationStopAction:
       json['showNotificationStopAction'] as bool? ?? true,
   autoLaunch: json['autoLaunch'] as bool? ?? false,
@@ -273,7 +273,7 @@ _NetworkProps _$NetworkPropsFromJson(Map<String, dynamic> json) =>
           defaultBypassDomain,
       pacMode: json['pacMode'] as bool? ?? false,
       pacScript: json['pacScript'] as String? ?? defaultPacScript,
-      bypassPrivateRoute: json['bypassPrivateRoute'] as bool? ?? true,
+      bypassPrivateRoute: json['bypassPrivateRoute'] as bool? ?? false,
       appendSystemDns: json['appendSystemDns'] as bool? ?? false,
       authentication: json['authentication'] == null
           ? defaultAuthenticationProps

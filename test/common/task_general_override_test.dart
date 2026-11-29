@@ -14,11 +14,13 @@ const _profile = <String, dynamic>{
 Future<YamlMap> _configOf(
   PatchClashConfig patchConfig, {
   Map<String, dynamic> rawConfig = _profile,
+  ProfileType profileType = ProfileType.custom,
 }) async {
   final result = await makeRealProfileTask(
     MakeRealProfileState(
       profilesPath: '/profiles',
       profileId: 1,
+      profileType: profileType,
       rawConfig: rawConfig,
       realPatchConfig: patchConfig,
       overrides: const ProfileOverrides(),

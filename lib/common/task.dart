@@ -204,101 +204,150 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
     }
   }
 
-  rawConfig['external-controller'] =
-      data.safeMode || realPatchConfig.secret.isEmpty
-      ? ''
-      : realPatchConfig.externalController.value;
-  rawConfig['secret'] = realPatchConfig.secret;
-  // mihomo serves the unix and pipe controllers without a secret, and the unix
-  // one unlinks whatever sits at its path before opening it to everyone.
-  rawConfig['external-controller-tls'] = '';
-  rawConfig['external-controller-unix'] = '';
-  rawConfig['external-controller-pipe'] = '';
+  final isCustomProfile = data.profileType == ProfileType.custom;
+
+  if (isCustomProfile) {
+    rawConfig['external-controller'] =
+        data.safeMode || realPatchConfig.secret.isEmpty
+        ? ''
+        : realPatchConfig.externalController.value;
+    rawConfig['secret'] = realPatchConfig.secret;
+    // mihomo serves the unix and pipe controllers without a secret, and the unix
+    // one unlinks whatever sits at its path before opening it to everyone.
+    rawConfig['external-controller-tls'] = '';
+    rawConfig['external-controller-unix'] = '';
+    rawConfig['external-controller-pipe'] = '';
+    rawConfig['external-ui'] = '';
+    rawConfig['external-ui-url'] = '';
+    switch (realPatchConfig.interfaceNameMode) {
+      case InterfaceNameMode.clear:
+        rawConfig['interface-name'] = '';
+      case InterfaceNameMode.follow:
+        break;
+      case InterfaceNameMode.custom:
+        rawConfig['interface-name'] = realPatchConfig.interfaceName;
+    }
+    for (final MapEntry(:key, :value)
+        in realPatchConfig.generalOverrideJson.entries) {
+      rawConfig.putIfAbsent(key, () => value);
+    }
+    rawConfig.putIfAbsent('log-level', () => realPatchConfig.logLevel.name);
+    rawConfig.putIfAbsent(
+      'keep-alive-interval',
+      () => realPatchConfig.keepAliveInterval,
+    );
+    rawConfig.putIfAbsent(
+      'keep-alive-idle',
+      () => realPatchConfig.keepAliveIdle,
+    );
+    rawConfig.putIfAbsent(
+      'disable-keep-alive',
+      () => realPatchConfig.disableKeepAlive,
+    );
+    rawConfig['routing-mark'] = realPatchConfig.routingMark;
+    rawConfig.addAll(
+      inboundConfigOf(realPatchConfig, authentication: data.authentication),
+    );
+    rawConfig.putIfAbsent(
+      'find-process-mode',
+      () => realPatchConfig.findProcessMode.name,
+    );
+    rawConfig['mode'] = realPatchConfig.mode.name;
+    final rawTun = rawConfig['tun'] is Map
+        ? Map<String, dynamic>.from(rawConfig['tun'] as Map)
+        : <String, dynamic>{};
+    final tun = <String, dynamic>{
+      'dns-hijack': defaultDnsHijack,
+      ...realPatchConfig.tun.coreJson,
+      ...rawTun,
+      ...overrides.tun.overrideJson(overrides.tunOverrideKeys),
+      'enable': realPatchConfig.tun.enable,
+      'auto-route': true,
+      'auto-detect-interface': true,
+    };
+    if (data.bypassPrivateRoute) {
+      final existing = tun['route-exclude-address'] is List
+          ? List<dynamic>.from(tun['route-exclude-address'] as List)
+          : <dynamic>[];
+      final seen = existing.map((e) => e.toString()).toSet();
+      tun['route-exclude-address'] = [
+        ...existing,
+        for (final cidr in privateRouteAddress)
+          if (!seen.contains(cidr)) cidr,
+      ];
+    }
+    if (data.defaultTunDnsMode case final mode?
+        when tun['dns-mode'] == null || tun['dns-mode'] == '') {
+      tun['dns-mode'] = mode;
+    }
+    rawConfig['tun'] = tun;
+    rawConfig['geo-auto-update'] = realPatchConfig.geoAutoUpdate;
+    rawConfig['geo-update-interval'] = realPatchConfig.geoUpdateInterval;
+    final snifferOverride = overrides.sniffer.overrideJson(
+      overrides.snifferOverrideKeys,
+    );
+    if (snifferOverride.isNotEmpty) {
+      rawConfig['sniffer'] = mergeSnifferOverride(
+        rawConfig['sniffer'] is Map
+            ? Map<String, dynamic>.from(rawConfig['sniffer'] as Map)
+            : <String, dynamic>{},
+        snifferOverride,
+      );
+    }
+    rawConfig['geox-url'] = realPatchConfig.geoXUrl.raw;
+    rawConfig['global-ua'] = realPatchConfig.globalUa ?? defaultUA;
+    if (rawConfig['profile'] == null) {
+      rawConfig['profile'] = {};
+    }
+    rawConfig['profile']['store-selected'] = false;
+  } else {
+    // Non-custom (script/YAML) profiles: preserve every field from the user's
+    // script/YAML and only apply explicit runtime LAN overrides or Android/safe
+    // mode guards.
+    if (data.safeMode) {
+      rawConfig['external-controller'] = '';
+      rawConfig['secret'] = '';
+      rawConfig['external-controller-tls'] = '';
+      rawConfig['external-controller-unix'] = '';
+      rawConfig['external-controller-pipe'] = '';
+      rawConfig['external-ui'] = '';
+      rawConfig['external-ui-url'] = '';
+    }
+    if (data.mixedPortOverride case final port?) {
+      rawConfig['mixed-port'] = port;
+    }
+    if (data.allowLanOverride case final allowLan?) {
+      rawConfig['allow-lan'] = allowLan;
+    }
+    if (data.isAndroid || data.safeMode) {
+      if (rawConfig['tun'] is Map) {
+        final tun = Map<String, dynamic>.from(rawConfig['tun'] as Map);
+        tun['enable'] = false;
+        rawConfig['tun'] = tun;
+      }
+    } else if (rawConfig['tun'] is Map) {
+      final tun = Map<String, dynamic>.from(rawConfig['tun'] as Map);
+      tun['enable'] = realPatchConfig.tun.enable;
+      if (data.disableStrictRouteForLan && realPatchConfig.tun.enable) {
+        tun['strict-route'] = false;
+      }
+      rawConfig['tun'] = tun;
+    } else if (realPatchConfig.tun.enable) {
+      rawConfig['tun'] = <String, dynamic>{
+        'enable': true,
+        'stack': 'mixed',
+        'auto-route': true,
+        'auto-detect-interface': true,
+        'dns-hijack': defaultDnsHijack,
+      };
+    }
+  }
   final iptables = rawConfig['iptables'];
   if (iptables is Map) {
     final inboundInterface = iptables['inbound-interface'];
     if (inboundInterface is String && inboundInterface.contains(' ')) {
       rawConfig['iptables'] = {'enable': false};
     }
-  }
-  rawConfig['external-ui'] = '';
-  switch (realPatchConfig.interfaceNameMode) {
-    case InterfaceNameMode.clear:
-      rawConfig['interface-name'] = '';
-    case InterfaceNameMode.follow:
-      break;
-    case InterfaceNameMode.custom:
-      rawConfig['interface-name'] = realPatchConfig.interfaceName;
-  }
-  rawConfig['external-ui-url'] = '';
-  for (final MapEntry(:key, :value)
-      in realPatchConfig.generalOverrideJson.entries) {
-    rawConfig.putIfAbsent(key, () => value);
-  }
-  rawConfig.putIfAbsent('log-level', () => realPatchConfig.logLevel.name);
-  rawConfig.putIfAbsent(
-    'keep-alive-interval',
-    () => realPatchConfig.keepAliveInterval,
-  );
-  rawConfig.putIfAbsent('keep-alive-idle', () => realPatchConfig.keepAliveIdle);
-  rawConfig.putIfAbsent(
-    'disable-keep-alive',
-    () => realPatchConfig.disableKeepAlive,
-  );
-  rawConfig['routing-mark'] = realPatchConfig.routingMark;
-  rawConfig.addAll(
-    inboundConfigOf(realPatchConfig, authentication: data.authentication),
-  );
-  rawConfig.putIfAbsent(
-    'find-process-mode',
-    () => realPatchConfig.findProcessMode.name,
-  );
-  rawConfig['mode'] = realPatchConfig.mode.name;
-  // auto-route is always on, so without auto-detect-interface the core sends
-  // its own outbound back into the TUN unless interface-name binds it, and
-  // interface-name wins over the detected interface anyway. Preserve profile
-  // tun values first (e.g. stack/mtu/strict-route/dns-hijack) and only drive
-  // live enable/auto-route/auto-detect-interface from runtime toggles.
-  final rawTun = rawConfig['tun'] is Map
-      ? Map<String, dynamic>.from(rawConfig['tun'] as Map)
-      : <String, dynamic>{};
-  final tun = <String, dynamic>{
-    'dns-hijack': defaultDnsHijack,
-    ...realPatchConfig.tun.coreJson,
-    ...rawTun,
-    ...overrides.tun.overrideJson(overrides.tunOverrideKeys),
-    'enable': realPatchConfig.tun.enable,
-    'auto-route': true,
-    'auto-detect-interface': true,
-  };
-  if (data.bypassPrivateRoute) {
-    final existing = tun['route-exclude-address'] is List
-        ? List<dynamic>.from(tun['route-exclude-address'] as List)
-        : <dynamic>[];
-    final seen = existing.map((e) => e.toString()).toSet();
-    tun['route-exclude-address'] = [
-      ...existing,
-      for (final cidr in privateRouteAddress)
-        if (!seen.contains(cidr)) cidr,
-    ];
-  }
-  if (data.defaultTunDnsMode case final mode?
-      when tun['dns-mode'] == null || tun['dns-mode'] == '') {
-    tun['dns-mode'] = mode;
-  }
-  rawConfig['tun'] = tun;
-  rawConfig['geo-auto-update'] = realPatchConfig.geoAutoUpdate;
-  rawConfig['geo-update-interval'] = realPatchConfig.geoUpdateInterval;
-  final snifferOverride = overrides.sniffer.overrideJson(
-    overrides.snifferOverrideKeys,
-  );
-  if (snifferOverride.isNotEmpty) {
-    rawConfig['sniffer'] = mergeSnifferOverride(
-      rawConfig['sniffer'] is Map
-          ? Map<String, dynamic>.from(rawConfig['sniffer'] as Map)
-          : <String, dynamic>{},
-      snifferOverride,
-    );
   }
   if (rawConfig['sniffer']?['sniff'] != null) {
     for (final value in (rawConfig['sniffer']?['sniff'] as Map).values) {
@@ -308,17 +357,20 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
       }
     }
   }
-  final mitm = mergeMitmModules(realPatchConfig.mitm.hostname, [
-    for (final module in data.mitmModules)
-      parseMitmModule(
-        module.content,
-        values: module.arguments,
-        resources: module.resources,
-      ),
-  ]);
-  rawConfig['mitm'] = realPatchConfig.mitm.coreJson(mitm.mitm);
-  if (rawConfig['profile'] == null) {
-    rawConfig['profile'] = {};
+  final mitmEnabled =
+      realPatchConfig.mitm.enable || data.mitmModules.isNotEmpty;
+  final mitm = mitmEnabled
+      ? mergeMitmModules(realPatchConfig.mitm.hostname, [
+          for (final module in data.mitmModules)
+            parseMitmModule(
+              module.content,
+              values: module.arguments,
+              resources: module.resources,
+            ),
+        ])
+      : null;
+  if (mitm != null) {
+    rawConfig['mitm'] = realPatchConfig.mitm.coreJson(mitm.mitm);
   }
   void injectUnconfinedProviders(
     String section,
@@ -334,11 +386,13 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
     };
   }
 
-  final attachedRuleSets = {
-    for (final MapEntry(:key, :value) in mitm.ruleProviders.entries)
-      if (value['type'] == 'file') key: value,
-  };
-  if (mitm.ruleProviders.length > attachedRuleSets.length) {
+  final attachedRuleSets = mitm == null
+      ? const <String, Map<String, Object?>>{}
+      : {
+          for (final MapEntry(:key, :value) in mitm.ruleProviders.entries)
+            if (value['type'] == 'file') key: value,
+        };
+  if (mitm != null && mitm.ruleProviders.length > attachedRuleSets.length) {
     final providers = rawConfig['rule-providers'];
     rawConfig['rule-providers'] = {
       if (providers is Map) ...providers.cast<String, dynamic>(),
@@ -353,46 +407,62 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
     ...data.injectedRuleProviders,
     ...attachedRuleSets,
   });
-  rawConfig['profile']['store-selected'] = false;
-  rawConfig['geox-url'] = realPatchConfig.geoXUrl.raw;
-  rawConfig['global-ua'] = realPatchConfig.globalUa ?? defaultUA;
-  if (rawConfig['hosts'] == null) {
-    rawConfig['hosts'] = {};
-  }
-  for (final host in realPatchConfig.hosts.entries) {
-    rawConfig['hosts'][host.key] = host.value.splitByMultipleSeparators;
-  }
-  (rawConfig['hosts'] as Map).addAll(mitm.network.hosts);
-  var rawDns = rawConfig['dns'] is Map
-      ? Map<String, dynamic>.from(rawConfig['dns'] as Map)
-      : <String, dynamic>{};
-  final isEnableDns = rawDns['enable'] == true;
-  const systemDns = 'system://';
-  if (!isEnableDns) {
+  if (isCustomProfile) {
+    if (rawConfig['hosts'] == null) {
+      rawConfig['hosts'] = {};
+    }
+    for (final host in realPatchConfig.hosts.entries) {
+      rawConfig['hosts'][host.key] = host.value.splitByMultipleSeparators;
+    }
+    if (mitm != null) {
+      (rawConfig['hosts'] as Map).addAll(mitm.network.hosts);
+    }
+    var rawDns = rawConfig['dns'] is Map
+        ? Map<String, dynamic>.from(rawConfig['dns'] as Map)
+        : <String, dynamic>{};
+    final isEnableDns = rawDns['enable'] == true;
+    const systemDns = 'system://';
+    if (!isEnableDns) {
+      rawDns = mergeDnsOverride(
+        rawDns,
+        baselineDns.overrideJson(baselineDnsOverrideKeys),
+      );
+    }
     rawDns = mergeDnsOverride(
       rawDns,
-      baselineDns.overrideJson(baselineDnsOverrideKeys),
+      overrides.dns.overrideJson(overrides.dnsOverrideKeys),
     );
-  }
-  rawDns = mergeDnsOverride(
-    rawDns,
-    overrides.dns.overrideJson(overrides.dnsOverrideKeys),
-  );
-  mitm.network.applyToDns(rawDns);
-  rawConfig['dns'] = rawDns;
-  final ntpOverride = overrides.ntp.overrideJson(overrides.ntpOverrideKeys);
-  if (ntpOverride.isNotEmpty) {
-    final rawNtp = rawConfig['ntp'] is Map
-        ? Map<String, dynamic>.from(rawConfig['ntp'] as Map)
+    mitm?.network.applyToDns(rawDns);
+    rawConfig['dns'] = rawDns;
+    final ntpOverride = overrides.ntp.overrideJson(overrides.ntpOverrideKeys);
+    if (ntpOverride.isNotEmpty) {
+      final rawNtp = rawConfig['ntp'] is Map
+          ? Map<String, dynamic>.from(rawConfig['ntp'] as Map)
+          : <String, dynamic>{};
+      rawConfig['ntp'] = {...rawNtp, ...ntpOverride};
+    }
+    if (appendSystemDns) {
+      final List<String> nameserver = List<String>.from(
+        rawConfig['dns']['nameserver'] ?? [],
+      );
+      if (!nameserver.contains(systemDns)) {
+        rawConfig['dns']['nameserver'] = [...nameserver, systemDns];
+      }
+    }
+  } else if (mitm != null) {
+    if (mitm.network.hosts.isNotEmpty) {
+      final rawHosts = rawConfig['hosts'] is Map
+          ? Map<String, dynamic>.from(rawConfig['hosts'] as Map)
+          : <String, dynamic>{};
+      rawHosts.addAll(mitm.network.hosts);
+      rawConfig['hosts'] = rawHosts;
+    }
+    final rawDns = rawConfig['dns'] is Map
+        ? Map<String, dynamic>.from(rawConfig['dns'] as Map)
         : <String, dynamic>{};
-    rawConfig['ntp'] = {...rawNtp, ...ntpOverride};
-  }
-  if (appendSystemDns) {
-    final List<String> nameserver = List<String>.from(
-      rawConfig['dns']['nameserver'] ?? [],
-    );
-    if (!nameserver.contains(systemDns)) {
-      rawConfig['dns']['nameserver'] = [...nameserver, systemDns];
+    mitm.network.applyToDns(rawDns);
+    if (rawDns.isNotEmpty) {
+      rawConfig['dns'] = rawDns;
     }
   }
   if (data.safeMode) {
@@ -402,7 +472,12 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
     rawConfig['vmess-config'] = '';
     rawConfig['tuic-server'] = {'enable': false};
     rawConfig['iptables'] = {'enable': false};
-    rawConfig['dns']['listen'] = '';
+    if (rawConfig['dns'] is Map) {
+      rawConfig['dns'] = {
+        ...Map<String, dynamic>.from(rawConfig['dns'] as Map),
+        'listen': '',
+      };
+    }
     final rawNtp = rawConfig['ntp'];
     if (rawNtp is Map) {
       rawConfig['ntp'] = {
@@ -416,7 +491,7 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
     if (rawConfig['rules'] != null) {
       rules = List<String>.from(rawConfig['rules']);
     }
-    if (addedRules.isNotEmpty) {
+    if (isCustomProfile && addedRules.isNotEmpty) {
       final exitTarget = exitTargetResolver(
         targets: data.exitTargets,
         outbounds: data.outboundNames ?? outboundNamesOf(rawConfig),
@@ -439,7 +514,9 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
         .map((item) => item.definition)
         .toList();
   }
-  final mitmRules = mitm.exits.isEmpty
+  final mitmRules = mitm == null
+      ? const <String>[]
+      : mitm.exits.isEmpty
       ? mitm.rules
       : mitmRulesWithExits(
           mitm.rules,
@@ -450,7 +527,13 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
             fallback: data.defaultExitTarget ?? lastMatchTarget(rules),
           ),
         );
-  rawConfig['rules'] = [...mitmRules, ...rules];
+  if (mitmRules.isNotEmpty ||
+      data.rules.isNotEmpty ||
+      (isCustomProfile && addedRules.isNotEmpty)) {
+    rawConfig['rules'] = [...mitmRules, ...rules];
+  } else if (rawConfig['rules'] != null) {
+    rawConfig['rules'] = rules;
+  }
   final yaml = await _encodeYaml(Map<String, dynamic>.from(rawConfig));
   return (yaml: yaml, md5: yaml.toMd5(), counts: configCountsOf(rawConfig));
 }

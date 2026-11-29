@@ -22,11 +22,13 @@ Future<YamlMap> _tunOf({
   ProfileOverrides overrides = _overrides,
   bool bypassPrivateRoute = false,
   String? defaultTunDnsMode,
+  ProfileType profileType = ProfileType.custom,
 }) async {
   final result = await makeRealProfileTask(
     MakeRealProfileState(
       profilesPath: '/profiles',
       profileId: 1,
+      profileType: profileType,
       rawConfig: rawConfig,
       realPatchConfig: const PatchClashConfig(),
       overrides: overrides,
@@ -117,7 +119,7 @@ void main() {
 
   test('preserves profile tun and engine fields with default TUN on', () async {
     final res = await makeRealProfileTask(
-      MakeRealProfileState(
+      const MakeRealProfileState(
         profilesPath: '/profiles',
         profileId: 1,
         rawConfig: {
@@ -131,12 +133,12 @@ void main() {
             'endpoint-independent-nat': true,
           },
         },
-        realPatchConfig: const PatchClashConfig(),
+        realPatchConfig: PatchClashConfig(),
         bypassPrivateRoute: false,
         appendSystemDns: false,
-        proxyGroups: const [],
-        rules: const [],
-        addedRules: const [],
+        proxyGroups: [],
+        rules: [],
+        addedRules: [],
         defaultUA: 'PrismGate-Test',
       ),
     );

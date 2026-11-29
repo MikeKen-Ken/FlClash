@@ -186,8 +186,10 @@ extension ProfileExtension on Profile {
     required ValidateConfig validate,
     DiyProfileMeta? meta,
     void Function(String homeUrl)? onHomeUrl,
+    void Function()? onDownloaded,
   }) async {
     final response = await request.getFileResponseForUrl(url, meta: meta);
+    onDownloaded?.call();
     final disposition = response.headers.value('content-disposition');
     final userinfo = response.headers.value('subscription-userinfo');
     final webPageUrl = normalizeSubscriptionHomeUrl(

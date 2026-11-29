@@ -91,6 +91,25 @@ Future<void> remergeAfterDeleteIfNeeded(WidgetRef ref) async {
   }
 }
 
+Future<void> retryProfileActivationWithBanner(
+  WidgetRef ref,
+  int profileId,
+) async {
+  final ok = await globalState.loadingRun<bool>(
+    () => ref
+        .read(diyProfileActivationProvider.notifier)
+        .retryActivateWithoutDownload(profileId),
+    tag: LoadingTag.profiles,
+    title: 'Retry activation',
+  );
+  if (ok == true) {
+    dialogs.showBanner(
+      'Profile activated from cache',
+      level: BannerLevel.success,
+    );
+  }
+}
+
 class ProfileCardSubtitle extends StatelessWidget {
   const ProfileCardSubtitle({
     super.key,
@@ -98,12 +117,14 @@ class ProfileCardSubtitle extends StatelessWidget {
     required this.primaryLabel,
     required this.meta,
     required this.usage,
+    this.activation,
   });
 
   final Profile profile;
   final String primaryLabel;
   final DiyProfileMeta meta;
   final double? usage;
+  final ProfileActivationRecord? activation;
 
   @override
   Widget build(BuildContext context) {
@@ -118,27 +139,52 @@ class ProfileCardSubtitle extends StatelessWidget {
     final host = profile.type == ProfileType.url
         ? extractProfileHost(profile.url)
         : null;
-    final secondaryLabel = desc.isNotEmpty ? desc : host;
+    final activationText = activation?.statusLabel();
+    final secondaryLabel = activationText ?? (desc.isNotEmpty ? desc : host);
     if (secondaryLabel == null && usage == null) {
       return primaryText;
     }
     final colorScheme = context.colorScheme;
+    final homeUrl = meta.homeUrl.trim();
+    Widget? secondaryWidget;
+    if (secondaryLabel != null) {
+      final textWidget = Text(
+        secondaryLabel,
+        style: homeUrl.isNotEmpty
+            ? style.copyWith(
+                color: colorScheme.primary,
+                decoration: TextDecoration.underline,
+                decorationColor: colorScheme.primary,
+              )
+            : style,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+      secondaryWidget = Tooltip(
+        message: homeUrl.isNotEmpty
+            ? homeUrl
+            : (desc.isNotEmpty ? desc : profile.url),
+        child: homeUrl.isNotEmpty
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  unawaited(dialogs.openUrl(homeUrl));
+                },
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: textWidget,
+                ),
+              )
+            : textWidget,
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 3,
       children: [
         primaryText,
-        if (secondaryLabel != null)
-          Tooltip(
-            message: desc.isNotEmpty ? desc : profile.url,
-            child: Text(
-              secondaryLabel,
-              style: style,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+        ?secondaryWidget,
         if (usage != null)
           SizedBox(
             height: 3,
@@ -172,6 +218,7 @@ class ProfileCardQuickActions extends StatelessWidget {
     required this.isUrl,
     required this.syncTooltip,
     required this.onSync,
+    this.onRetryActivate,
   });
 
   final bool isUpdating;
@@ -179,6 +226,7 @@ class ProfileCardQuickActions extends StatelessWidget {
   final bool isUrl;
   final String syncTooltip;
   final VoidCallback onSync;
+  final VoidCallback? onRetryActivate;
 
   @override
   Widget build(BuildContext context) {
@@ -189,6 +237,13 @@ class ProfileCardQuickActions extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 4,
       children: [
+        if (onRetryActivate != null)
+          IconButton(
+            tooltip: 'Retry activation (no download)',
+            onPressed: onRetryActivate,
+            iconSize: 18,
+            icon: const GlyphIcon(AppGlyphs.bolt),
+          ),
         if (homeUrl.isNotEmpty)
           IconButton(
             tooltip: 'Open website',

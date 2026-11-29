@@ -44,7 +44,9 @@ class _PortFormState extends ConsumerState<_PortForm> {
         );
       }),
     );
-    _mixedPortController = TextEditingController(text: ports.mixed.toString());
+    _mixedPortController = TextEditingController(
+      text: ref.read(effectiveMixedPortProvider).toString(),
+    );
     _portController = TextEditingController(text: ports.http.toString());
     _socksPortController = TextEditingController(text: ports.socks.toString());
     _redirPortController = TextEditingController(text: ports.redir.toString());
@@ -85,6 +87,9 @@ class _PortFormState extends ConsumerState<_PortForm> {
     if (res != true) {
       return;
     }
+    await ref
+        .read(lanRuntimeOverridesProvider.notifier)
+        .setMixedPortOverride(null);
     ref
         .read(patchClashConfigProvider.notifier)
         .update(
@@ -112,11 +117,17 @@ class _PortFormState extends ConsumerState<_PortForm> {
     if (_issues(context.appLocalizations).isNotEmpty) {
       return;
     }
+    final nextMixedPort = int.parse(_mixedPortController.text);
+    unawaited(
+      ref
+          .read(lanRuntimeOverridesProvider.notifier)
+          .setMixedPortOverride(nextMixedPort),
+    );
     ref
         .read(patchClashConfigProvider.notifier)
         .update(
           (state) => state.copyWith(
-            mixedPort: int.parse(_mixedPortController.text),
+            mixedPort: nextMixedPort,
             port: int.parse(_portController.text),
             socksPort: int.parse(_socksPortController.text),
             redirPort: int.parse(_redirPortController.text),

@@ -3,6 +3,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Ads Block session overlay', () {
@@ -161,6 +162,50 @@ proxies:
       guard.recordRestart(t0);
       expect(guard.canRestart(t0.add(const Duration(minutes: 4))), isFalse);
       expect(guard.canRestart(t0.add(const Duration(minutes: 5))), isTrue);
+    });
+  });
+
+  group('DiyBackupPreferences', () {
+    test('exports and restores diy.* SharedPreferences cleanly', () async {
+      SharedPreferences.setMockInitialValues({
+        mergeInclusionPrefKey: '{"1":true}',
+        diyProfileMetaPrefKey: '{"1":{"homeUrl":"https://panel.example.com"}}',
+        globalUpdateEnabledPrefKey: true,
+        globalUpdateHoursPrefKey: 24,
+        delayConcurrencyPrefKey: 150,
+        'diy.connectivitySortEnabled': true,
+      });
+
+      final exported = await DiyBackupPreferences.exportFromPrefs();
+      expect(exported[mergeInclusionPrefKey], '{"1":true}');
+      expect(exported[globalUpdateEnabledPrefKey], isTrue);
+      expect(exported[delayConcurrencyPrefKey], 150);
+
+      SharedPreferences.setMockInitialValues({});
+      await DiyBackupPreferences.restoreToPrefs(exported);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(mergeInclusionPrefKey), '{"1":true}');
+      expect(prefs.getBool(globalUpdateEnabledPrefKey), isTrue);
+      expect(prefs.getInt(delayConcurrencyPrefKey), 150);
+      expect(prefs.getBool('diy.connectivitySortEnabled'), isTrue);
+    });
+  });
+
+  group('DiyMonitorGuard', () {
+    test('suppresses fallback alerts for 60s after mode switch', () {
+      DiyMonitorGuard.resetForTest();
+      final t0 = DateTime.utc(2026, 11, 29, 12, 0);
+      expect(DiyMonitorGuard.isSuppressed(now: t0), isFalse);
+      DiyMonitorGuard.markModeChanged(now: t0);
+      expect(
+        DiyMonitorGuard.isSuppressed(now: t0.add(const Duration(seconds: 30))),
+        isTrue,
+      );
+      expect(
+        DiyMonitorGuard.isSuppressed(now: t0.add(const Duration(seconds: 60))),
+        isFalse,
+      );
     });
   });
 }

@@ -33,11 +33,13 @@ const _overrides = ProfileOverrides(
 Future<YamlMap?> _snifferOf({
   required Map<String, dynamic> rawConfig,
   ProfileOverrides overrides = _overrides,
+  ProfileType profileType = ProfileType.custom,
 }) async {
   final result = await makeRealProfileTask(
     MakeRealProfileState(
       profilesPath: '/profiles',
       profileId: 1,
+      profileType: profileType,
       rawConfig: rawConfig,
       realPatchConfig: const PatchClashConfig(),
       overrides: overrides,

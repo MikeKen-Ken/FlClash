@@ -41,6 +41,7 @@ class ProfilesAction extends _$ProfilesAction {
     await ref.read(profilesProvider.notifier).del(id);
     await clearEffect(id);
     unawaited(ref.read(diyProfileMetaProvider.notifier).remove(id));
+    unawaited(ref.read(diyProfileActivationProvider.notifier).remove(id));
     unawaited(ref.read(mergeInclusionProvider.notifier).remove(id));
     final currentProfileId = ref.read(currentProfileIdProvider);
     if (currentProfileId == id) {
@@ -165,11 +166,16 @@ class ProfilesAction extends _$ProfilesAction {
     final operation = showLoading
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
         : null;
+    final activationNotifier = ref.read(diyProfileActivationProvider.notifier);
+    var downloaded = false;
     try {
       ref.read(profilesProvider.notifier).put(profile);
       final updated = await profile.update(
         validate: (path, key) => _core.validateProfile(path, key),
         meta: ref.read(diyProfileMetaProvider)[profile.id],
+        onDownloaded: () {
+          downloaded = true;
+        },
         onHomeUrl: (home) => unawaited(
           ref
               .read(diyProfileMetaProvider.notifier)
@@ -189,10 +195,12 @@ class ProfilesAction extends _$ProfilesAction {
       );
       ref.read(profilesProvider.notifier).put(newProfile);
       if (profile.id == ref.read(currentProfileIdProvider)) {
+        await activationNotifier.markDownloadedPending(profile.id);
         ref
             .read(setupActionProvider.notifier)
             .applyProfileDebounce(silence: true);
       } else {
+        await activationNotifier.markActivated(profile.id);
         final label = ref
             .read(profilesProvider.notifier)
             .labeled(newProfile)
@@ -205,6 +213,13 @@ class ProfilesAction extends _$ProfilesAction {
           ),
         );
       }
+    } catch (error) {
+      if (downloaded) {
+        await activationNotifier.markActivationFailed(profile.id, error);
+      } else {
+        await activationNotifier.markDownloadFailed(profile.id, error);
+      }
+      rethrow;
     } finally {
       if (operation != null) {
         ref

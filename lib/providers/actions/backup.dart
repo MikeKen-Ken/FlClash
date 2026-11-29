@@ -72,6 +72,10 @@ class BackupAction extends _$BackupAction {
     ).wait;
     final configMap = ref.read(configProvider).toJson();
     configMap['version'] = await preferences.getVersion();
+    final diyPrefs = await DiyBackupPreferences.exportFromPrefs();
+    if (diyPrefs.isNotEmpty) {
+      configMap['diyPreferences'] = diyPrefs;
+    }
     final archivePath = join(workDir, 'backup.zip');
     await backupTask((
       archivePath: archivePath,
@@ -144,7 +148,28 @@ class BackupAction extends _$BackupAction {
     if (unusableMixedPort(configMap?['patchClashConfig']) case final value?) {
       dialogs.showMixedPortReset(value, config.patchClashConfig.mixedPort);
     }
+    await DiyBackupPreferences.restoreToPrefs(configMap?['diyPreferences']);
+    _invalidateDiyProviders();
     await _restoreMitmModules();
+  }
+
+  void _invalidateDiyProviders() {
+    ref.invalidate(mergeInclusionProvider);
+    ref.invalidate(diyProfileMetaProvider);
+    ref.invalidate(diyProfileActivationProvider);
+    ref.invalidate(globalUpdateSettingsProvider);
+    ref.invalidate(globalScriptIdProvider);
+    ref.invalidate(customRegionOrderProvider);
+    ref.invalidate(connectivitySortEnabledProvider);
+    ref.invalidate(runtimeYamlAutoIntervalProvider);
+    ref.invalidate(managedRuntimeProfileIdProvider);
+    ref.invalidate(autoBackupSettingsProvider);
+    ref.invalidate(lanDevicePolicyProvider);
+    ref.invalidate(lanRuntimeOverridesProvider);
+    ref.invalidate(diySessionProvider);
+    ref.invalidate(delayConcurrencyProvider);
+    ref.invalidate(slowNodeThresholdProvider);
+    ref.invalidate(backgroundMonitorSettingsProvider);
   }
 
   Future<void> _restoreMitmModules() async {

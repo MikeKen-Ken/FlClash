@@ -68,6 +68,8 @@ List<Group> computeHideTimeout({
   required DelayMap delayMap,
   required Map<String, String> selectedMap,
   required String defaultTestUrl,
+  bool hideTimeout = true,
+  int maxDelayMs = 0,
 }) {
   final realStates = <String, SelectedProxyState>{};
   final proxyTypes = {
@@ -100,7 +102,16 @@ List<Group> computeHideTimeout({
       }
       final testUrl = state.testUrl.takeFirstValid([groupTestUrl]);
       final delay = delayMap[testUrl]?[state.proxyName];
-      return delay == null || delay > 0;
+      if (delay == null) {
+        return true;
+      }
+      if (hideTimeout && delay <= 0) {
+        return false;
+      }
+      if (maxDelayMs > 0 && (delay <= 0 || delay > maxDelayMs)) {
+        return false;
+      }
+      return true;
     }).toList();
     return group.copyWith(all: visible.isEmpty ? group.all : visible);
   }).toList();

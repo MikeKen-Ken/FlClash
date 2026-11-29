@@ -7,6 +7,7 @@ import 'package:fl_clash/pages/scan.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/create_profile_sheet.dart';
 import 'package:fl_clash/views/profiles/runtime_yaml_menu.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -145,6 +146,20 @@ class AddProfileMenu extends ConsumerWidget {
             glyph: AppGlyphs.cloudDownload,
             label: appLocalizations.link,
             onPressed: () => _toAdd(context, ref),
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.openExternal,
+            label: 'New remote with website',
+            onPressed: () {
+              unawaited(showCreateRemoteProfileSheet(context));
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.compose,
+            label: 'New local template',
+            onPressed: () {
+              unawaited(LocalTemplateProfileFactory.createAndActivate(ref));
+            },
           ),
           if (hasProfiles) ...[
             PopupMenuItem(

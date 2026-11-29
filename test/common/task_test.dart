@@ -175,6 +175,7 @@ void main() {
         MakeRealProfileState(
           profilesPath: '/profiles',
           profileId: 7,
+          profileType: ProfileType.custom,
           rawConfig: rawConfig,
           realPatchConfig: const PatchClashConfig(
             mixedPort: 7893,
@@ -215,11 +216,25 @@ void main() {
       expect(config['sniffer']['sniff']['HTTP']['ports'], ['80', '443']);
       expect(
         config['proxy-providers']['remote']['path'],
-        startsWith('/profiles/providers/7/proxies/'),
+        startsWith(
+          join(
+            '/profiles',
+            providersDirectoryName,
+            '7',
+            proxiesProviderDirectoryName,
+          ),
+        ),
       );
       expect(
         config['rule-providers']['remote']['path'],
-        startsWith('/profiles/providers/7/rules/'),
+        startsWith(
+          join(
+            '/profiles',
+            providersDirectoryName,
+            '7',
+            rulesProviderDirectoryName,
+          ),
+        ),
       );
       expect(config['rules'], [
         'DOMAIN-SUFFIX,added.example,Original',
@@ -269,6 +284,7 @@ void main() {
         MakeRealProfileState(
           profilesPath: '/profiles',
           profileId: 7,
+          profileType: ProfileType.custom,
           rawConfig: rawConfig,
           realPatchConfig: const PatchClashConfig(),
           appendSystemDns: false,
@@ -377,6 +393,7 @@ DOMAIN,c.example,REJECT
         MakeRealProfileState(
           profilesPath: '/profiles',
           profileId: 7,
+          profileType: ProfileType.custom,
           rawConfig: rawConfig,
           realPatchConfig: const PatchClashConfig(mitm: Mitm(enable: true)),
           appendSystemDns: false,
@@ -429,6 +446,7 @@ DOMAIN,c.example,REJECT
         MakeRealProfileState(
           profilesPath: '/profiles',
           profileId: 7,
+          profileType: ProfileType.custom,
           rawConfig: rawConfig,
           realPatchConfig: const PatchClashConfig(mitm: Mitm(enable: true)),
           appendSystemDns: false,
@@ -490,110 +508,114 @@ DOMAIN,c.example,REJECT
     });
   });
 
-  // The core re-reads these two keys out of the generated config on every
-  // profile apply and adopts whatever it finds, so a subscription that ships
-  // them would otherwise decide whether GEO databases auto-update — including
-  // switching the updater back on after the user turned it off.
-  test(
-    'makeRealProfileTask lets the app setting own the geo updater',
-    () async {
-      final rawConfig = await decodeJSONTask<Map<String, dynamic>>(
-        jsonEncode({'geo-auto-update': true, 'geo-update-interval': 6}),
-      );
-
-      final result = await makeRealProfileTask(
-        MakeRealProfileState(
-          profilesPath: '/profiles',
-          profileId: 11,
-          rawConfig: rawConfig,
-          realPatchConfig: const PatchClashConfig(
-            geoAutoUpdate: false,
-            geoUpdateInterval: 48,
-          ),
-          appendSystemDns: false,
-          proxyGroups: const [],
-          rules: const [],
-          addedRules: const [],
-          defaultUA: 'FlClash-Test',
-        ),
-      );
-      final config = loadYaml(result.yaml) as YamlMap;
-
-      expect(config['geo-auto-update'], false);
-      expect(config['geo-update-interval'], 48);
-    },
-  );
-
-  // A profile-shipped loopback skip-auth-prefixes would bypass the credentials.
-  test('makeRealProfileTask lets the app own local authentication', () async {
+  // Non-custom profiles keep geo-auto-update & geo-update-interval from the
+  // user's script/YAML instead of being overwritten by app settings.
+  test('makeRealProfileTask preserves profile geo updater settings', () async {
     final rawConfig = await decodeJSONTask<Map<String, dynamic>>(
-      jsonEncode({
-        'authentication': ['subscription:injected'],
-        'skip-auth-prefixes': ['127.0.0.1/32'],
-      }),
-    );
-    final state = MakeRealProfileState(
-      profilesPath: '/profiles',
-      profileId: 12,
-      rawConfig: rawConfig,
-      realPatchConfig: const PatchClashConfig(),
-      appendSystemDns: false,
-      proxyGroups: const [],
-      rules: const [],
-      addedRules: const [],
-      defaultUA: 'FlClash-Test',
-      authentication: const ['user:pass'],
+      jsonEncode({'geo-auto-update': true, 'geo-update-interval': 6}),
     );
 
-    final enabled = await makeRealProfileTask(state);
-    final enabledConfig = loadYaml(enabled.yaml) as YamlMap;
-    expect(enabledConfig['authentication'], ['user:pass']);
-    expect(enabledConfig['skip-auth-prefixes'], isEmpty);
-
-    final disabled = await makeRealProfileTask(
-      state.copyWith(authentication: const []),
-    );
-    final disabledConfig = loadYaml(disabled.yaml) as YamlMap;
-    expect(disabledConfig['authentication'], isEmpty);
-    expect(disabledConfig['skip-auth-prefixes'], isEmpty);
-  });
-
-  test('makeRealProfileTask overrides DNS and explicit custom data', () async {
     final result = await makeRealProfileTask(
-      const MakeRealProfileState(
+      MakeRealProfileState(
         profilesPath: '/profiles',
-        profileId: 9,
-        rawConfig: {},
-        realPatchConfig: PatchClashConfig(),
+        profileId: 11,
+        rawConfig: rawConfig,
+        realPatchConfig: const PatchClashConfig(
+          geoAutoUpdate: false,
+          geoUpdateInterval: 48,
+        ),
         appendSystemDns: false,
-        proxyGroups: [
-          ProxyGroup(
-            id: 1,
-            name: 'Select',
-            type: GroupType.Selector,
-            proxies: ['DIRECT'],
-          ),
-        ],
-        rules: [
-          Rule(
-            ruleAction: RuleAction.DOMAIN,
-            content: 'custom.example',
-            ruleTarget: 'DIRECT',
-          ),
-        ],
-        addedRules: [],
-        defaultUA: 'Fallback-UA',
+        proxyGroups: const [],
+        rules: const [],
+        addedRules: const [],
+        defaultUA: 'FlClash-Test',
       ),
     );
     final config = loadYaml(result.yaml) as YamlMap;
 
-    expect(config['dns']['enable'], true);
-    expect(config['dns']['nameserver'], isNot(contains('system://')));
-    expect(config['proxy-groups'], hasLength(1));
-    expect(config['proxy-groups'][0].keys, ['name', 'type', 'proxies']);
-    expect(config['proxy-groups'][0]['type'], 'select');
-    expect(config['rules'], ['DOMAIN,custom.example,DIRECT']);
+    expect(config['geo-auto-update'], true);
+    expect(config['geo-update-interval'], 6);
   });
+
+  // Custom profiles take app-owned local authentication; non-custom profiles
+  // preserve their own script/YAML authentication verbatim.
+  test(
+    'makeRealProfileTask lets custom profiles own local authentication',
+    () async {
+      final rawConfig = await decodeJSONTask<Map<String, dynamic>>(
+        jsonEncode({
+          'authentication': ['subscription:injected'],
+          'skip-auth-prefixes': ['127.0.0.1/32'],
+        }),
+      );
+      final state = MakeRealProfileState(
+        profilesPath: '/profiles',
+        profileId: 12,
+        profileType: ProfileType.custom,
+        rawConfig: rawConfig,
+        realPatchConfig: const PatchClashConfig(),
+        appendSystemDns: false,
+        proxyGroups: const [],
+        rules: const [],
+        addedRules: const [],
+        defaultUA: 'FlClash-Test',
+        authentication: const ['user:pass'],
+      );
+
+      final enabled = await makeRealProfileTask(state);
+      final enabledConfig = loadYaml(enabled.yaml) as YamlMap;
+      expect(enabledConfig['authentication'], ['user:pass']);
+      expect(enabledConfig['skip-auth-prefixes'], isEmpty);
+
+      final disabled = await makeRealProfileTask(
+        state.copyWith(authentication: const []),
+      );
+      final disabledConfig = loadYaml(disabled.yaml) as YamlMap;
+      expect(disabledConfig['authentication'], isEmpty);
+      expect(disabledConfig['skip-auth-prefixes'], isEmpty);
+    },
+  );
+
+  test(
+    'makeRealProfileTask overrides DNS and explicit custom data for custom profiles',
+    () async {
+      final result = await makeRealProfileTask(
+        const MakeRealProfileState(
+          profilesPath: '/profiles',
+          profileId: 9,
+          profileType: ProfileType.custom,
+          rawConfig: {},
+          realPatchConfig: PatchClashConfig(),
+          appendSystemDns: false,
+          proxyGroups: [
+            ProxyGroup(
+              id: 1,
+              name: 'Select',
+              type: GroupType.Selector,
+              proxies: ['DIRECT'],
+            ),
+          ],
+          rules: [
+            Rule(
+              ruleAction: RuleAction.DOMAIN,
+              content: 'custom.example',
+              ruleTarget: 'DIRECT',
+            ),
+          ],
+          addedRules: [],
+          defaultUA: 'Fallback-UA',
+        ),
+      );
+      final config = loadYaml(result.yaml) as YamlMap;
+
+      expect(config['dns']['enable'], true);
+      expect(config['dns']['nameserver'], isNot(contains('system://')));
+      expect(config['proxy-groups'], hasLength(1));
+      expect(config['proxy-groups'][0].keys, ['name', 'type', 'proxies']);
+      expect(config['proxy-groups'][0]['type'], 'select');
+      expect(config['rules'], ['DOMAIN,custom.example,DIRECT']);
+    },
+  );
 
   test('makeRealProfileTask keeps the DNS keys it cannot edit', () async {
     final rawConfig = await decodeJSONTask<Map<String, dynamic>>(
@@ -672,7 +694,7 @@ DOMAIN,c.example,REJECT
   });
 
   test(
-    'makeRealProfileTask does not let a profile open a controller',
+    'makeRealProfileTask preserves profile controller in normal mode and clears in safe mode',
     () async {
       for (final safeMode in [false, true]) {
         final result = await makeRealProfileTask(
@@ -697,23 +719,30 @@ DOMAIN,c.example,REJECT
         );
         final config = loadYaml(result.yaml) as YamlMap;
 
-        expect(config['external-controller-tls'], '');
-        expect(config['external-controller-unix'], '');
-        expect(config['external-controller-pipe'], '');
-        expect(config['external-controller'], '');
-        expect(config['secret'], '');
+        if (safeMode) {
+          expect(config['external-controller-tls'], '');
+          expect(config['external-controller-unix'], '');
+          expect(config['external-controller-pipe'], '');
+          expect(config['external-controller'], '');
+          expect(config['secret'], '');
+        } else {
+          expect(config['external-controller'], '0.0.0.0:9090');
+          expect(config['secret'], 'from-the-profile');
+          expect(config['external-controller-tls'], '0.0.0.0:9443');
+        }
       }
     },
   );
 
   test(
-    'makeRealProfileTask writes the app secret over the profile one',
+    'makeRealProfileTask writes the app secret over the custom profile one',
     () async {
       Future<YamlMap> build(PatchClashConfig realPatchConfig) async {
         final result = await makeRealProfileTask(
           MakeRealProfileState(
             profilesPath: '/profiles',
             profileId: 14,
+            profileType: ProfileType.custom,
             rawConfig: {'secret': 'from-the-profile'},
             realPatchConfig: realPatchConfig,
             appendSystemDns: false,
@@ -754,6 +783,7 @@ DOMAIN,c.example,REJECT
           MakeRealProfileState(
             profilesPath: '/profiles',
             profileId: 14,
+            profileType: ProfileType.custom,
             rawConfig: {
               'listeners': [
                 {'type': 'mixed', 'name': 'extra', 'port': 1234},
@@ -858,7 +888,10 @@ DOMAIN,c.example,REJECT
   });
 
   group('makeRealProfileTask interface-name mode', () {
-    Future<YamlMap> runWith(PatchClashConfig realPatchConfig) async {
+    Future<YamlMap> runWith(
+      PatchClashConfig realPatchConfig, {
+      ProfileType profileType = ProfileType.custom,
+    }) async {
       final rawConfig = await decodeJSONTask<Map<String, dynamic>>(
         jsonEncode({'interface-name': 'en0'}),
       );
@@ -867,6 +900,7 @@ DOMAIN,c.example,REJECT
         MakeRealProfileState(
           profilesPath: '/profiles',
           profileId: 13,
+          profileType: profileType,
           rawConfig: rawConfig,
           realPatchConfig: realPatchConfig,
           appendSystemDns: false,
@@ -878,6 +912,18 @@ DOMAIN,c.example,REJECT
       );
       return loadYaml(result.yaml) as YamlMap;
     }
+
+    test(
+      'non-custom profiles always preserve script/YAML interface-name',
+      () async {
+        final config = await runWith(
+          const PatchClashConfig(),
+          profileType: ProfileType.file,
+        );
+
+        expect(config['interface-name'], 'en0');
+      },
+    );
 
     // Default mode, so a subscription value must not survive into the
     // generated config.
@@ -912,11 +958,13 @@ DOMAIN,c.example,REJECT
       PatchClashConfig realPatchConfig,
       Map<String, dynamic> rawConfig, {
       List<MitmModuleSource> mitmModules = const [],
+      ProfileType profileType = ProfileType.file,
     }) async {
       final result = await makeRealProfileTask(
         MakeRealProfileState(
           profilesPath: '/profiles',
           profileId: 14,
+          profileType: profileType,
           rawConfig: await decodeJSONTask<Map<String, dynamic>>(
             jsonEncode(rawConfig),
           ),
@@ -938,6 +986,7 @@ DOMAIN,c.example,REJECT
         {
           'tun': {
             'stack': 'system',
+            'auto-route': true,
             'mtu': 1500,
             'strict-route': true,
             'udp-timeout': 60,
@@ -954,33 +1003,37 @@ DOMAIN,c.example,REJECT
       expect(tun['udp-timeout'], 60);
     });
 
-    test('tun detects the outbound interface over the profile', () async {
+    test('tun preserves auto-detect-interface from profile', () async {
       final config = await runWith(const PatchClashConfig(), {
         'tun': {'auto-detect-interface': false},
       });
       final tun = config['tun'] as YamlMap;
 
-      expect(tun['auto-detect-interface'], true);
+      expect(tun['auto-detect-interface'], false);
     });
 
-    test('outbound settings start at the core defaults', () async {
+    test('outbound settings leave non-custom profile untouched', () async {
       final config = await runWith(const PatchClashConfig(), {
         'routing-mark': 1,
       });
 
-      expect(config['keep-alive-idle'], 15);
-      expect(config['routing-mark'], 0);
+      expect(config.containsKey('keep-alive-idle'), isFalse);
+      expect(config['routing-mark'], 1);
     });
 
-    test('profile outbound values are preserved over defaults', () async {
-      final config = await runWith(
-        const PatchClashConfig(routingMark: 6666, disableKeepAlive: true),
-        {'routing-mark': 1, 'disable-keep-alive': false},
-      );
+    test(
+      'custom profile outbound values are preserved over defaults',
+      () async {
+        final config = await runWith(
+          const PatchClashConfig(routingMark: 6666, disableKeepAlive: true),
+          {'routing-mark': 1, 'disable-keep-alive': false},
+          profileType: ProfileType.custom,
+        );
 
-      expect(config['routing-mark'], 6666);
-      expect(config['disable-keep-alive'], false);
-    });
+        expect(config['routing-mark'], 6666);
+        expect(config['disable-keep-alive'], false);
+      },
+    );
 
     test('the mitm section is the app setting, never the profile', () async {
       final config = await runWith(
@@ -1048,7 +1101,7 @@ DOMAIN-SUFFIX,ads.example.com,REJECT
       ]);
     });
 
-    test('a profile cannot turn MITM on while the app has it off', () async {
+    test('leaves profile mitm untouched while the app has MITM off', () async {
       final config = await runWith(const PatchClashConfig(), {
         'mitm': {
           'enable': true,
@@ -1056,8 +1109,8 @@ DOMAIN-SUFFIX,ads.example.com,REJECT
         },
       });
 
-      expect((config['mitm'] as YamlMap)['enable'], isFalse);
-      expect((config['mitm'] as YamlMap)['hostname'], isEmpty);
+      expect((config['mitm'] as YamlMap)['enable'], isTrue);
+      expect((config['mitm'] as YamlMap)['hostname'], ['*']);
     });
   });
 

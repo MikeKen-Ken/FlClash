@@ -52,7 +52,7 @@ void main() {
     expect(find.widgetWithText(ListHeader, l.connection), findsNothing);
     expect(find.text(l.userAgent), findsNothing);
     expect(find.text(l.checkCertificate), findsNothing);
-    expect(find.text(l.port), findsNothing);
+    expect(find.text(l.port), findsOneWidget);
     expect(find.text(l.delayTestTimeout), findsNothing);
     expect(find.text(l.autoCloseConnections), findsNothing);
     expect(find.text(l.onlyStatisticsProxy), findsNothing);

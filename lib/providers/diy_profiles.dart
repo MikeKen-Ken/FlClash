@@ -10,6 +10,75 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const globalScriptIdPrefKey = 'diy.scripts.globalScriptId';
+
+/// Resolves the effective script ID for a profile:
+/// - Custom profiles build directly from structured UI entities.
+/// - Per-profile `scriptId` wins when explicitly assigned.
+/// - Managed `clash-runtime.yaml` consumer profile never re-runs Global Script.
+/// - Otherwise falls back to [globalScriptId].
+int? resolveEffectiveScriptId({
+  required Profile? profile,
+  required int? globalScriptId,
+  required int? managedRuntimeProfileId,
+}) {
+  if (profile == null || profile.type == ProfileType.custom) {
+    return null;
+  }
+  if (profile.scriptId != null) {
+    return profile.scriptId;
+  }
+  if ((managedRuntimeProfileId != null &&
+          profile.id == managedRuntimeProfileId) ||
+      profile.label == 'clash-runtime.yaml') {
+    return null;
+  }
+  return globalScriptId;
+}
+
+class GlobalScriptIdNotifier extends Notifier<int?> {
+  var _mutated = false;
+
+  @override
+  int? build() {
+    _mutated = false;
+    unawaited(_restore());
+    return null;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
+      final saved = prefs.getInt(globalScriptIdPrefKey);
+      if (saved != null && state != saved) {
+        state = saved;
+      }
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+
+  Future<void> setScriptId(int? id) async {
+    _mutated = true;
+    state = id;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (id == null) {
+        await prefs.remove(globalScriptIdPrefKey);
+      } else {
+        await prefs.setInt(globalScriptIdPrefKey, id);
+      }
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+}
+
+final globalScriptIdProvider = NotifierProvider<GlobalScriptIdNotifier, int?>(
+  GlobalScriptIdNotifier.new,
+);
+
 class MergeInclusionNotifier extends Notifier<Map<int, bool>> {
   var _mutated = false;
 
@@ -261,8 +330,21 @@ class DiyProfilesActionNotifier extends Notifier<bool> {
       validate: (_, _) async => null,
     );
     profilesNotifier.put(updatedTarget);
+    final activationNotifier = ref.read(diyProfileActivationProvider.notifier);
     if (updatedTarget.id == ref.read(currentProfileIdProvider)) {
-      await ref.read(setupActionProvider.notifier).applyProfile(force: true);
+      final applied = await ref
+          .read(setupActionProvider.notifier)
+          .applyProfile(force: true);
+      if (applied) {
+        await activationNotifier.markActivated(updatedTarget.id);
+      } else {
+        await activationNotifier.markActivationFailed(
+          updatedTarget.id,
+          'Failed to activate merged profile',
+        );
+      }
+    } else {
+      await activationNotifier.markActivated(updatedTarget.id);
     }
     if (triggerUpload && ref.read(davSettingProvider) != null) {
       try {

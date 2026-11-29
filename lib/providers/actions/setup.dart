@@ -7,6 +7,7 @@ typedef _SetupInputs = (
   PatchClashConfig,
   NetworkProps,
   SetupParams,
+  LanRuntimeOverrides,
 );
 
 typedef BuiltProfile = ({
@@ -406,11 +407,13 @@ class SetupAction extends _$SetupAction {
         await _restartCoreAfterAuthorization();
         return;
       }
-      final networkSetting = ref.read(networkSettingProvider);
+      final lanOverrides = ref.read(lanRuntimeOverridesProvider);
       await _core.updateConfig(
         _effectivePatchConfig(patchConfig).toUpdateParams(
-          authentication: networkSetting.authentication.credentials,
           options: ref.read(coreOptionsProvider),
+          mixedPortOverride: lanOverrides.mixedPortOverride,
+          allowLanOverride: lanOverrides.allowLanOverride,
+          includeTunEnable: !system.isAndroid,
         ),
       );
     });
@@ -447,11 +450,9 @@ class SetupAction extends _$SetupAction {
     ref
         .read(patchClashConfigProvider.notifier)
         .update((state) => state.copyWith(mode: mode));
-    if (mode == Mode.global) {
-      ref
-          .read(proxiesActionProvider.notifier)
-          .updateCurrentGroupName(GroupName.GLOBAL.name);
-    }
+    unawaited(
+      ref.read(diySessionProvider.notifier).onOutboundModeChanged(mode),
+    );
   }
 
   /// For leaving an editor: a profile whose inputs match the config the Core
@@ -491,6 +492,7 @@ class SetupAction extends _$SetupAction {
           _effectivePatchConfig(ref.read(patchClashConfigProvider)),
           ref.read(networkSettingProvider),
           _appliedParams,
+          ref.read(lanRuntimeOverridesProvider),
         );
   }
 
@@ -524,6 +526,7 @@ class SetupAction extends _$SetupAction {
         onUpdated: () async {
           await ref.read(proxiesActionProvider.notifier).updateGroups();
           await ref.read(providersProvider.notifier).syncProviders();
+          await DiySetupReconciler.onProfileApplied(ref);
         },
       );
     });
@@ -610,9 +613,15 @@ class SetupAction extends _$SetupAction {
     if (hasScript) {
       rawConfig = await handleEvaluate(scriptContent!, rawConfig);
     }
+    if (!isCustom) {
+      ref
+          .read(appliedProfileNetworkProvider.notifier)
+          .setExtracted(extractProfileNetworkConfig(rawConfig));
+    }
+    final lanOverrides = ref.read(lanRuntimeOverridesProvider);
     final directory = await appPath.profilesPath;
     final hasCustomExit =
-        setupState.addedRules.any((rule) => rule.customExit) ||
+        (isCustom && setupState.addedRules.any((rule) => rule.customExit)) ||
         setupState.mitmModules.isNotEmpty;
     final injected = await _resolveInjectedProviders(
       setupState,
@@ -648,6 +657,11 @@ class SetupAction extends _$SetupAction {
             : lastMatchTarget(profileBase.base.matchRules),
         safeMode: ref.read(safeModeProvider),
         mitmModules: setupState.mitmModules,
+        profileType: setupState.profileType,
+        mixedPortOverride: lanOverrides.mixedPortOverride,
+        allowLanOverride: lanOverrides.allowLanOverride,
+        disableStrictRouteForLan: lanOverrides.disableStrictRouteForLan,
+        isAndroid: system.isAndroid,
       ),
     );
     if (profileBase == null) {
@@ -858,12 +872,14 @@ class SetupAction extends _$SetupAction {
     }, title: 'build profile');
     final profileFailed = realProfile == null;
     final setupParams = _setupParams.copyWith(base: realProfile?.base);
+    final lanOverrides = ref.read(lanRuntimeOverridesProvider);
     final inputs = switch (setupState) {
       final state? when !profileFailed => (
         state,
         realPatchConfig,
         networkSetting,
         _appliedParams,
+        lanOverrides,
       ),
       _ => null,
     };
@@ -888,6 +904,7 @@ class SetupAction extends _$SetupAction {
     // Recaptured so _start's catch can roll back after safeRun swallows it.
     (Object, StackTrace)? handoffFailure;
     var setupFailed = false;
+    Object? setupError;
     await globalState.loadingRun(
       () async {
         try {
@@ -923,6 +940,7 @@ class SetupAction extends _$SetupAction {
           }
         } catch (e, s) {
           setupFailed = true;
+          setupError = e;
           if (preloadInvoke != null) {
             handoffFailure = (e, s);
           }
@@ -936,12 +954,29 @@ class SetupAction extends _$SetupAction {
         if (system.isAndroid) {
           await preferences.saveAppliedConfigMd5(yamlMd5);
         }
+        if (profile != null && !profileFailed) {
+          unawaited(
+            ref
+                .read(diyProfileActivationProvider.notifier)
+                .markActivated(profile.id),
+          );
+        }
         await onUpdated?.call();
       },
       silence: true,
       tag: !silence ? LoadingTag.proxies : null,
     );
     _lastPushDuration = pushWatch.elapsed;
+    if (profile != null && (setupFailed || profileFailed)) {
+      unawaited(
+        ref
+            .read(diyProfileActivationProvider.notifier)
+            .markActivationFailed(
+              profile.id,
+              setupError ?? 'Profile activation failed',
+            ),
+      );
+    }
     if (handoffFailure != null) {
       Error.throwWithStackTrace(handoffFailure!.$1, handoffFailure!.$2);
     }

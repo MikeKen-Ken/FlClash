@@ -218,6 +218,20 @@ final connectivityStatsProvider = FutureProvider<ConnectivityStatsFile>((
   }
 });
 
+final effectiveDelayByProxyProvider = Provider<Map<String, int>>((ref) {
+  final stats =
+      ref.watch(connectivityStatsProvider).asData?.value ??
+      ConnectivityStatsFile.empty;
+  if (stats.data.isEmpty) {
+    return const {};
+  }
+  final scoreContext = ConnectivityScoreContext.fromStats(stats);
+  return {
+    for (final name in stats.data.keys)
+      name: scoreContext.summaryFor(name).effectiveDelayMs.round(),
+  };
+});
+
 List<Proxy> applyConnectivityOrderToGroup(
   Group group,
   ConnectivityStatsFile stats, {

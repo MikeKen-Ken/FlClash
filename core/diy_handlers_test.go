@@ -82,13 +82,18 @@ func TestDiyGroupReorder(t *testing.T) {
 }
 
 func TestDiyRulesApplyOnlyAndNetworkRPCs(t *testing.T) {
-	if err := handleRulesApplyOnly(RulesApplyOnlyParams{Payload: "mode: rule\nrules:\n  - MATCH,REJECT\n"}); err != nil {
+	payload := "mode: rule\nclash-for-android:\n  lan-max-devices: 3\n  lan-over-limit-action: reject\nrules:\n  - MATCH,REJECT\n"
+	if err := handleRulesApplyOnly(RulesApplyOnlyParams{Payload: payload}); err != nil {
 		t.Fatalf("handleRulesApplyOnly: %v", err)
 	}
 	rules := tunnel.Rules()
 	if len(rules) != 1 || rules[0].Adapter() != "REJECT" {
 		t.Fatalf("expected single REJECT rule, got %v", rules)
 	}
+	if got := tunnel.LanMaxDevices(); got != 3 {
+		t.Fatalf("expected LanMaxDevices=3, got %d", got)
+	}
+	tunnel.SetLanDeviceLimit(0, "reject")
 
 	report := handleNetworkRecover(networkrecovery.Request{Kind: networkrecovery.KindDNSChanged, Reason: "test"})
 	if report.Action != "dns-reset" {

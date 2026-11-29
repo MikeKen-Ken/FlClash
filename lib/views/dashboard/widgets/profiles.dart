@@ -77,7 +77,10 @@ class ProfilesCard extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     final profile = ref.watch(currentProfileProvider);
     final switchable = ref.watch(
-      profilesProvider.select((profiles) => profiles.length > 1),
+      profilesProvider.select(
+        (profiles) =>
+            profiles.length > 1 && findMergeTargetProfile(profiles) == null,
+      ),
     );
     final usage = _usageOf(profile);
     final expiry = _expiryOf(profile);

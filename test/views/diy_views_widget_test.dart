@@ -52,6 +52,12 @@ void main() {
     return container;
   }
 
+  setUpAll(() {
+    registerFallbackValue(
+      const TestDelayParams(proxyName: '', testUrl: '', timeout: 5000),
+    );
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
@@ -434,4 +440,101 @@ void main() {
     expect(rules, hasLength(1));
     expect(rules.single.clashRuleLine, 'DOMAIN,api.example.com,DIRECT');
   });
+
+  testWidgets(
+    'ProfilesView(picker: true) locks Local, shows checkboxes even before Local, and skips empty homeUrl',
+    (tester) async {
+      final core = _MockCore();
+      final remoteBefore = Profile.normal(
+        label: 'Before',
+        url: 'https://before.example.com/sub',
+      );
+      final local = Profile.normal(label: 'Local');
+      final backup = Profile.normal(label: 'Local-backup-0');
+
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(CoreController.test(core)),
+          profilesProvider.overrideWith(
+            () => TestProfiles([remoteBefore, local, backup]),
+          ),
+          currentProfileIdProvider.overrideWithBuild((_, _) => remoteBefore.id),
+        ],
+      );
+      addTearDown(container.dispose);
+      globalState.container = container;
+      const size = Size(900, 800);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      container.read(viewSizeProvider.notifier).update((_) => size);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(child: ProfilesView(picker: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(container.read(currentProfileIdProvider), local.id);
+      expect(find.byType(Checkbox), findsOneWidget);
+      expect(find.byTooltip('Open website'), findsNothing);
+
+      await tester.tap(find.text('Before'));
+      await tester.pump();
+      await tester.tap(find.text('Local-backup-0'));
+      await tester.pump();
+      expect(container.read(currentProfileIdProvider), local.id);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Selector group tests delay when tapping an already-selected proxy',
+    (tester) async {
+      final core = _MockCore();
+      when(() => core.testDelay(any())).thenAnswer(
+        (_) async => const Delay(name: 'HK-01', url: defaultTestUrl, value: 88),
+      );
+      final local = Profile.normal(
+        label: 'Local',
+      ).copyWith(selectedMap: {'Proxy': 'HK-01'});
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(CoreController.test(core)),
+          profilesProvider.overrideWith(() => TestProfiles([local])),
+          currentProfileIdProvider.overrideWithBuild((_, _) => local.id),
+        ],
+      );
+      addTearDown(container.dispose);
+      globalState.container = container;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: TestApp(
+            child: Consumer(
+              builder: (context, ref, _) {
+                return GestureDetector(
+                  onTap: () => selectGroupProxy(
+                    ref,
+                    groupName: 'Proxy',
+                    groupType: GroupType.Selector,
+                    proxyName: 'HK-01',
+                    proxy: const Proxy(name: 'HK-01', type: 'ss'),
+                  ),
+                  child: const Text('tap-selector'),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('tap-selector'));
+      await tester.pumpAndSettle();
+      verify(() => core.testDelay(any())).called(1);
+    },
+  );
 }

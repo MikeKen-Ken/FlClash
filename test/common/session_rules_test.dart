@@ -40,11 +40,7 @@ rules:
     expect(cfa['lan-max-devices'], 2);
 
     final yamlRules = doc['rules'] as List<Object?>;
-    expect(yamlRules, [
-      'MATCH,REJECT',
-      'DOMAIN-SUFFIX,example.com,DIRECT',
-      'MATCH,PROXY',
-    ]);
+    expect(yamlRules, ['MATCH,REJECT']);
 
     final onlineOut = buildSessionRulesOverlayYaml(
       baseRuntimeYaml: baseYaml,

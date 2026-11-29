@@ -75,9 +75,7 @@ Profile? findMergeTargetProfile(List<Profile> profiles) {
 }
 
 bool isMergeSourceAt(List<Profile> profiles, int index) {
-  final targetIndex = findMergeTargetIndex(profiles);
-  return targetIndex >= 0 &&
-      index > targetIndex &&
+  return index >= 0 &&
       index < profiles.length &&
       profiles[index].type == ProfileType.url;
 }
@@ -86,15 +84,10 @@ List<Profile> selectMergeSourceProfiles(
   List<Profile> profiles,
   Map<int, bool> inclusion,
 ) {
-  final targetIndex = findMergeTargetIndex(profiles);
-  if (targetIndex < 0) {
-    return const [];
-  }
   return [
-    for (var i = targetIndex + 1; i < profiles.length; i++)
-      if (profiles[i].type == ProfileType.url &&
-          inclusion[profiles[i].id] != false)
-        profiles[i],
+    for (final profile in profiles)
+      if (profile.type == ProfileType.url && inclusion[profile.id] != false)
+        profile,
   ];
 }
 

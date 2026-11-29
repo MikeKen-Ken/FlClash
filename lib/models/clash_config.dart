@@ -2106,14 +2106,6 @@ Set<GeneralOverrideKey> _generalOverrideKeysFromJson(List<Object?> json) => {
     ?GeneralOverrideKey.values.firstWhereOrNull((key) => key.path == path),
 };
 
-/// Forced over every profile until they became optional overrides.
-const _legacyForcedGeneralKeys = [
-  GeneralOverrideKey.unifiedDelay,
-  GeneralOverrideKey.tcpConcurrent,
-  GeneralOverrideKey.ipv6,
-  GeneralOverrideKey.geodataLoader,
-];
-
 Map<String, Object?> _withLegacyGeneralOverrideKeys(Map<String, Object?> json) {
   if (json.containsKey(_generalOverrideKeysJsonKey)) {
     return json;
@@ -2122,7 +2114,6 @@ Map<String, Object?> _withLegacyGeneralOverrideKeys(Map<String, Object?> json) {
   return {
     ...json,
     _generalOverrideKeysJsonKey: [
-      for (final key in _legacyForcedGeneralKeys) key.path,
       if (testUrl != null && testUrl != defaultTestUrl)
         GeneralOverrideKey.testUrl.path,
     ],
@@ -2362,9 +2353,6 @@ class MitmRules {
 }
 
 extension PatchClashConfigExt on PatchClashConfig {
-  T? _picked<T>(GeneralOverrideKey key, T value) =>
-      generalOverrideKeys.contains(key) ? value : null;
-
   Map<String, Object?> get generalOverrideJson => _overrideJson(
     toJson(),
     GeneralOverrideKey.values,
@@ -2372,25 +2360,16 @@ extension PatchClashConfigExt on PatchClashConfig {
   );
 
   UpdateParams toUpdateParams({
-    required List<String> authentication,
     required CoreOptions options,
+    List<String>? authentication,
+    int? mixedPortOverride,
+    bool? allowLanOverride,
+    bool includeTunEnable = true,
   }) {
     return UpdateParams(
-      tun: tun,
-      authentication: authentication,
-      allowLan: allowLan,
-      findProcessMode: findProcessMode,
-      mode: mode,
-      logLevel: logLevel,
-      ipv6: _picked(GeneralOverrideKey.ipv6, ipv6),
-      tcpConcurrent: _picked(GeneralOverrideKey.tcpConcurrent, tcpConcurrent),
-      externalController: externalController,
-      secret: secret,
-      unifiedDelay: _picked(GeneralOverrideKey.unifiedDelay, unifiedDelay),
-      mixedPort: mixedPort,
-      geoAutoUpdate: geoAutoUpdate,
-      geoUpdateInterval: geoUpdateInterval,
-      geoXUrl: geoXUrl.raw,
+      tun: includeTunEnable ? tun : null,
+      mixedPort: mixedPortOverride,
+      allowLan: allowLanOverride,
       options: options,
     );
   }

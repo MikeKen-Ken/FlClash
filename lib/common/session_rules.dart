@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/lan_security.dart';
 import 'package:fl_clash/common/yaml.dart';
+import 'package:fl_clash/enum/enum.dart';
 
 const supportedSessionRuleTypes = [
   'DOMAIN',
@@ -51,10 +52,56 @@ class SessionRule {
   int get hashCode => Object.hash(id, ruleType, payload, target);
 }
 
+String _resolveDirectModeTarget(Map<String, Object?> root) {
+  final groups = root['proxy-groups'];
+  if (groups is List) {
+    for (final item in groups) {
+      if (item is Map && item['name']?.toString() == 'Direct') {
+        return 'Direct';
+      }
+    }
+  }
+  return 'DIRECT';
+}
+
+String _resolveGlobalModeTarget(Map<String, Object?> root) {
+  final groups = root['proxy-groups'];
+  if (groups is List) {
+    final names = <String>[];
+    for (final item in groups) {
+      if (item is Map) {
+        final name = item['name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) {
+          names.add(name);
+        }
+      }
+    }
+    for (final preferred in const ['Auto', '🚀 节点选择']) {
+      if (names.contains(preferred)) {
+        return preferred;
+      }
+    }
+    if (names.isNotEmpty) {
+      return names.first;
+    }
+  }
+  return 'DIRECT';
+}
+
+void _stripDnsNameserverPolicy(Map<String, Object?> root) {
+  if (root['dns'] is! Map) {
+    return;
+  }
+  final dns = Map<String, Object?>.from(root['dns'] as Map);
+  dns.remove('nameserver-policy');
+  root['dns'] = dns;
+}
+
 String buildSessionRulesOverlayYaml({
   required String baseRuntimeYaml,
   required List<SessionRule> rules,
   required bool offlineMode,
+  Mode outboundMode = Mode.rule,
   bool adsBlockEnabled = true,
   LanDevicePolicy? lanPolicy,
 }) {
@@ -80,6 +127,25 @@ String buildSessionRulesOverlayYaml({
   }
   root['clash-for-android'] = cfa;
 
+  if (offlineMode) {
+    root['mode'] = 'rule';
+    root['rules'] = <Object?>['MATCH,REJECT'];
+    _stripDnsNameserverPolicy(root);
+    return yaml.encode(root);
+  }
+  if (outboundMode == Mode.direct) {
+    root['mode'] = 'rule';
+    root['rules'] = <Object?>['MATCH,${_resolveDirectModeTarget(root)}'];
+    _stripDnsNameserverPolicy(root);
+    return yaml.encode(root);
+  }
+  if (outboundMode == Mode.global) {
+    root['mode'] = 'rule';
+    root['rules'] = <Object?>['MATCH,${_resolveGlobalModeTarget(root)}'];
+    _stripDnsNameserverPolicy(root);
+    return yaml.encode(root);
+  }
+
   if (!adsBlockEnabled && root['dns'] is Map) {
     final dns = Map<String, Object?>.from(root['dns'] as Map);
     for (final policyKey in const [
@@ -100,7 +166,7 @@ String buildSessionRulesOverlayYaml({
   }
 
   final sessionLines = <Object?>[for (final r in rules) r.clashRuleLine];
-  if (offlineMode || sessionLines.isNotEmpty || !adsBlockEnabled) {
+  if (sessionLines.isNotEmpty || !adsBlockEnabled) {
     final existingRules = <Object?>[];
     final rawRules = root['rules'];
     if (rawRules is List) {
@@ -111,15 +177,7 @@ String buildSessionRulesOverlayYaml({
         existingRules.add(item);
       }
     }
-    if (offlineMode) {
-      root['rules'] = <Object?>[
-        'MATCH,REJECT',
-        ...sessionLines,
-        ...existingRules,
-      ];
-    } else {
-      root['rules'] = <Object?>[...sessionLines, ...existingRules];
-    }
+    root['rules'] = <Object?>[...sessionLines, ...existingRules];
   }
   return yaml.encode(root);
 }

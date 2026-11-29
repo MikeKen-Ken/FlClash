@@ -37,10 +37,13 @@ Future<ClashConfig> clashConfig(Ref ref, int profileId) async {
 /// The groups a script leaves for a MATCH target; null without a script.
 @Riverpod(retry: _noRetry)
 Future<ClashConfig?> scriptOutbounds(Ref ref, int profileId) async {
-  final scriptId = ref.watch(
-    profileProvider(profileId).select(
-      (state) => state?.type == ProfileType.custom ? null : state?.scriptId,
-    ),
+  final profile = ref.watch(profileProvider(profileId));
+  final globalScriptId = ref.watch(globalScriptIdProvider);
+  final managedRuntimeId = ref.watch(managedRuntimeProfileIdProvider);
+  final scriptId = resolveEffectiveScriptId(
+    profile: profile,
+    globalScriptId: globalScriptId,
+    managedRuntimeProfileId: managedRuntimeId,
   );
   if (scriptId == null) {
     return null;
@@ -75,38 +78,34 @@ Future<String?> profileMatchTarget(Ref ref, int profileId) async {
   return ref.read(coreHandlerProvider).getProfileMatchTarget(profileId);
 }
 
-/// What the user set over the profile: a custom profile's own settings over
-/// the app's TUN overrides, or the app's overrides for any other profile.
+/// Only custom profiles take app-level overrides; file/URL and script
+/// profiles are governed strictly by the script and YAML itself.
 @riverpod
 ProfileOverrides profileOverrides(Ref ref, int? profileId) {
   final profile = ref.watch(profileProvider(profileId));
-  return profile?.type == ProfileType.custom
-      ? ref.watch(
-          patchClashConfigProvider.select(
-            (state) => profile!.overrides.overAppTun(
-              state.tunOverride,
-              state.tunOverrideKeys,
-            ),
-          ),
-        )
-      : ref.watch(
-          patchClashConfigProvider.select(
-            (state) => ProfileOverrides(
-              dns: state.dns,
-              dnsOverrideKeys: state.dnsOverrideKeys.intersection(
-                DnsOverrideKey.normalProfileKeys,
-              ),
-              tun: state.tunOverride,
-              tunOverrideKeys: state.tunOverrideKeys,
-            ),
-          ),
-        );
+  if (profile?.type != ProfileType.custom) {
+    return const ProfileOverrides();
+  }
+  return ref.watch(
+    patchClashConfigProvider.select(
+      (state) => profile!.overrides.overAppTun(
+        state.tunOverride,
+        state.tunOverrideKeys,
+      ),
+    ),
+  );
 }
 
 @riverpod
 Future<SetupState> setupState(Ref ref, int? profileId) async {
   final profile = ref.watch(profileProvider(profileId));
-  final scriptId = profile?.scriptId;
+  final globalScriptId = ref.watch(globalScriptIdProvider);
+  final managedRuntimeId = ref.watch(managedRuntimeProfileIdProvider);
+  final scriptId = resolveEffectiveScriptId(
+    profile: profile,
+    globalScriptId: globalScriptId,
+    managedRuntimeProfileId: managedRuntimeId,
+  );
   final profileLastUpdateDate = profile?.lastUpdateDate?.millisecondsSinceEpoch;
   final profileType = profile?.type ?? ProfileType.file;
   final overrides = ref.watch(profileOverridesProvider(profileId));

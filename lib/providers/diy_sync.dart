@@ -142,6 +142,132 @@ Future<Profile> importAndActivateRuntimeYaml({
   }
 }
 
+class ManagedRuntimeProfileIdNotifier extends Notifier<int?> {
+  var _mutated = false;
+
+  @override
+  int? build() {
+    _mutated = false;
+    unawaited(_restore());
+    return null;
+  }
+
+  Future<void> _restore() async {
+    final saved = await _readIntPref(runtimeYamlManagedProfilePrefKey);
+    if (!ref.mounted || _mutated) return;
+    if (state != saved) {
+      state = saved;
+    }
+  }
+
+  Future<void> setOwnedProfileId(int? id) async {
+    _mutated = true;
+    state = id;
+    await _writeIntPref(runtimeYamlManagedProfilePrefKey, id);
+  }
+}
+
+final managedRuntimeProfileIdProvider =
+    NotifierProvider<ManagedRuntimeProfileIdNotifier, int?>(
+      ManagedRuntimeProfileIdNotifier.new,
+    );
+
+class AutoBackupSettings {
+  final bool enabled;
+  final int hours;
+  final int? lastSuccessAtMs;
+
+  const AutoBackupSettings({
+    this.enabled = false,
+    this.hours = defaultAutoBackupHours,
+    this.lastSuccessAtMs,
+  });
+
+  AutoBackupSettings copyWith({
+    bool? enabled,
+    int? hours,
+    int? Function()? lastSuccessAtMs,
+  }) {
+    return AutoBackupSettings(
+      enabled: enabled ?? this.enabled,
+      hours: hours ?? this.hours,
+      lastSuccessAtMs: lastSuccessAtMs != null
+          ? lastSuccessAtMs()
+          : this.lastSuccessAtMs,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is AutoBackupSettings &&
+            other.enabled == enabled &&
+            other.hours == hours &&
+            other.lastSuccessAtMs == lastSuccessAtMs;
+  }
+
+  @override
+  int get hashCode => Object.hash(enabled, hours, lastSuccessAtMs);
+}
+
+class AutoBackupSettingsNotifier extends Notifier<AutoBackupSettings> {
+  var _mutated = false;
+
+  @override
+  AutoBackupSettings build() {
+    _mutated = false;
+    unawaited(_restore());
+    return const AutoBackupSettings();
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
+      final enabled = prefs.getBool(autoBackupEnabledPrefKey) ?? false;
+      final hours = normalizeAutoBackupHours(
+        prefs.getInt(autoBackupHoursPrefKey) ?? defaultAutoBackupHours,
+      );
+      final lastAt = prefs.getInt(autoBackupLastAtPrefKey);
+      state = AutoBackupSettings(
+        enabled: enabled,
+        hours: hours,
+        lastSuccessAtMs: lastAt != null && lastAt > 0 ? lastAt : null,
+      );
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+
+  Future<void> setSettings({bool? enabled, int? hours}) async {
+    _mutated = true;
+    final next = state.copyWith(
+      enabled: enabled,
+      hours: hours != null ? normalizeAutoBackupHours(hours) : null,
+    );
+    state = next;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(autoBackupEnabledPrefKey, next.enabled);
+      await prefs.setInt(autoBackupHoursPrefKey, next.hours);
+      await prefs.remove(autoBackupNextAtPrefKey);
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+
+  Future<void> markSuccess(DateTime at) async {
+    final ms = at.millisecondsSinceEpoch;
+    state = state.copyWith(lastSuccessAtMs: () => ms);
+    await _writeIntPref(autoBackupLastAtPrefKey, ms);
+  }
+}
+
+final autoBackupSettingsProvider =
+    NotifierProvider<AutoBackupSettingsNotifier, AutoBackupSettings>(
+      AutoBackupSettingsNotifier.new,
+    );
+
 class RuntimeYamlAutoIntervalNotifier
     extends Notifier<RuntimeYamlAutoDownloadInterval> {
   var _mutated = false;
@@ -313,9 +439,60 @@ class DiySyncActionNotifier extends Notifier<bool> {
       deleteProfile: profilesAction.deleteProfile,
       setCurrentProfileId: (id) => currentIdNotifier.value = id,
       applyProfile: () => setupAction.applyProfile(force: true),
-      saveOwnedProfileId: (id) =>
-          _writeIntPref(runtimeYamlManagedProfilePrefKey, id),
+      saveOwnedProfileId: (id) => ref
+          .read(managedRuntimeProfileIdProvider.notifier)
+          .setOwnedProfileId(id),
     );
+  }
+
+  Future<bool> runScheduledAutoBackupIfDue({
+    DateTime? now,
+    Future<bool> Function(DAVProps dav)? uploadOverride,
+  }) async {
+    final settings = ref.read(autoBackupSettingsProvider);
+    if (!settings.enabled) return false;
+    final dav = ref.read(davSettingProvider);
+    if (dav == null) return false;
+    try {
+      validateWebDavHttpsProps(dav);
+    } catch (_) {
+      return false;
+    }
+    final currentTime = now ?? DateTime.now();
+    final nowMs = currentTime.millisecondsSinceEpoch;
+    final nextAtMs = await _readIntPref(autoBackupNextAtPrefKey) ?? 0;
+    final decision = evaluateWallClockAutoBackup(
+      enabled: settings.enabled,
+      intervalHours: settings.hours,
+      nextBackupAtMs: nextAtMs,
+      nowMs: nowMs,
+    );
+    await _writeIntPref(autoBackupNextAtPrefKey, decision.nextDeadlineMs);
+    if (!decision.shouldRunNow) {
+      return false;
+    }
+    try {
+      final uploaded = uploadOverride != null
+          ? await uploadOverride(dav)
+          : await ref.read(backupActionProvider.notifier).backup((
+              archivePath,
+            ) async {
+              await DAVClient(dav).upload(archivePath);
+              return true;
+            });
+      if (uploaded) {
+        await ref
+            .read(autoBackupSettingsProvider.notifier)
+            .markSuccess(currentTime);
+      }
+      return uploaded;
+    } catch (e) {
+      commonPrint.log(
+        'scheduled auto backup failed: $e',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
   }
 }
 

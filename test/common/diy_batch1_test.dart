@@ -108,7 +108,7 @@ void main() {
 
   group('Merge target and source helpers', () {
     test(
-      'skips Local-backup-* and selects included remote sources after target',
+      'skips Local-backup-* and selects all included remote sources regardless of order',
       () {
         final backup = Profile.normal(label: 'Local-backup-0');
         final local = Profile.normal(label: 'Local');
@@ -129,7 +129,7 @@ void main() {
         expect(findMergeTargetIndex(profiles), 2);
         expect(findMergeTargetProfile(profiles)?.id, local.id);
         expect(isMergeSourceAt(profiles, 0), isFalse);
-        expect(isMergeSourceAt(profiles, 1), isFalse);
+        expect(isMergeSourceAt(profiles, 1), isTrue);
         expect(isMergeSourceAt(profiles, 2), isFalse);
         expect(isMergeSourceAt(profiles, 3), isTrue);
         expect(isMergeSourceAt(profiles, 4), isTrue);
@@ -137,7 +137,10 @@ void main() {
         final selected = selectMergeSourceProfiles(profiles, {
           remote2.id: false,
         });
-        expect(selected.map((p) => p.id).toList(), [remote1.id]);
+        expect(selected.map((p) => p.id).toList(), [
+          remoteBefore.id,
+          remote1.id,
+        ]);
       },
     );
   });

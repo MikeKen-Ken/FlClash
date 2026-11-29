@@ -53,12 +53,19 @@ class _RandomizePortItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    final mixedPort = ref.watch(
-      patchClashConfigProvider.select((state) => state.mixedPort),
+    final mixedPort = ref.watch(effectiveMixedPortProvider);
+    final hasOverride = ref.watch(
+      lanRuntimeOverridesProvider.select(
+        (state) => state.mixedPortOverride != null,
+      ),
     );
     return ListItem(
       title: const Text('Randomize safe port'),
-      subtitle: Text('Current: $mixedPort (10000-49151)'),
+      subtitle: Text(
+        hasOverride
+            ? 'Current: $mixedPort (override)'
+            : 'Current: $mixedPort (script/YAML)',
+      ),
       onTap: () {
         unawaited(_randomize(ref, mixedPort));
       },
@@ -67,6 +74,9 @@ class _RandomizePortItem extends ConsumerWidget {
 
   Future<void> _randomize(WidgetRef ref, int currentPort) async {
     final nextPort = await findAvailableSafeMixedPort(currentPort: currentPort);
+    await ref
+        .read(lanRuntimeOverridesProvider.notifier)
+        .setMixedPortOverride(nextPort);
     ref
         .read(patchClashConfigProvider.notifier)
         .update((state) => state.copyWith(mixedPort: nextPort));
@@ -82,22 +92,62 @@ class _AllowLanItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    return ConfigToggleItem(
-      title: (l) => l.allowLan,
-      selector: patchClashConfigProvider.select((state) => state.allowLan),
-      onChanged: (ref, value) {
-        final current = ref.read(patchClashConfigProvider);
-        final hadStrict = current.tunOverride.strictRoute;
-        final updated = applyAllowLanWithStrictRouteMutex(current, value);
-        ref.read(patchClashConfigProvider.notifier).value = updated;
-        if (value && hadStrict) {
-          dialogs.showBanner(
-            'Strict route disabled while Allow LAN is enabled',
-            level: BannerLevel.warning,
-          );
-        }
+    final allowLan = ref.watch(effectiveAllowLanProvider);
+    return ListItem.toggle(
+      title: Text(context.appLocalizations.allowLan),
+      value: allowLan,
+      onChanged: (value) {
+        unawaited(_onChanged(ref, value));
       },
     );
+  }
+
+  Future<void> _onChanged(WidgetRef ref, bool value) async {
+    final appliedStrict = ref.read(appliedProfileNetworkProvider).strictRoute;
+    final overrideStrict = ref
+        .read(patchClashConfigProvider)
+        .tunOverride
+        .strictRoute;
+    final hadStrict = appliedStrict || overrideStrict;
+    await ref
+        .read(lanRuntimeOverridesProvider.notifier)
+        .setAllowLanOverride(
+          value,
+          disableStrictRouteForLan: value && hadStrict,
+        );
+    if (value && overrideStrict) {
+      final current = ref.read(patchClashConfigProvider);
+      ref.read(patchClashConfigProvider.notifier).value =
+          applyAllowLanWithStrictRouteMutex(current, true);
+    } else {
+      ref
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(allowLan: value));
+    }
+    if (value && hadStrict) {
+      ref
+          .read(setupActionProvider.notifier)
+          .applyProfileDebounce(force: true, silence: true);
+      dialogs.showBanner(
+        'Strict route disabled while Allow LAN is enabled',
+        level: BannerLevel.warning,
+      );
+    }
+    if (!value) {
+      unawaited(_closeRemoteLanConnections(ref));
+    }
+  }
+
+  Future<void> _closeRemoteLanConnections(WidgetRef ref) async {
+    try {
+      final lanNotifier = ref.read(lanDevicePolicyProvider.notifier);
+      final ips = await lanNotifier.fetchActiveRemoteDevices();
+      for (final ip in ips) {
+        await lanNotifier.disconnectIp(ip);
+      }
+    } catch (_) {
+      // Ignore connection cleanup errors when core is disconnected.
+    }
   }
 }
 
@@ -107,12 +157,8 @@ class _LanEndpointItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final localIp = ref.watch(localIpProvider);
-    final mixedPort = ref.watch(
-      patchClashConfigProvider.select((state) => state.mixedPort),
-    );
-    final allowLan = ref.watch(
-      patchClashConfigProvider.select((state) => state.allowLan),
-    );
+    final mixedPort = ref.watch(effectiveMixedPortProvider);
+    final allowLan = ref.watch(effectiveAllowLanProvider);
     final endpoint = localIp != null && localIp.isNotEmpty
         ? '$localIp:$mixedPort'
         : null;
@@ -154,12 +200,17 @@ class PortItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final appLocalizations = context.appLocalizations;
-    final mixedPort = ref.watch(
-      patchClashConfigProvider.select((state) => state.mixedPort),
+    final mixedPort = ref.watch(effectiveMixedPortProvider);
+    final hasOverride = ref.watch(
+      lanRuntimeOverridesProvider.select(
+        (state) => state.mixedPortOverride != null,
+      ),
     );
     return ListItem(
       title: Text(appLocalizations.port),
-      subtitle: Text('$mixedPort'),
+      subtitle: Text(
+        hasOverride ? '$mixedPort (override)' : '$mixedPort (script/YAML)',
+      ),
       onTap: () {
         handleShowPortForm(context);
       },
@@ -295,7 +346,12 @@ class GeneralView extends ConsumerWidget {
   }
 
   List<Widget> _inboundItems() {
-    return const [_RandomizePortItem(), _AllowLanItem(), _LanEndpointItem()];
+    return const [
+      PortItem(),
+      _RandomizePortItem(),
+      _AllowLanItem(),
+      _LanEndpointItem(),
+    ];
   }
 
   List<Widget> _logItems() {

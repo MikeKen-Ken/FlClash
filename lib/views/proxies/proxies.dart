@@ -45,6 +45,8 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     required bool connectivitySortEnabled,
     required int delayTimeoutMs,
     required int delayConcurrency,
+    required int slowThresholdMs,
+    required bool onlyStatisticsProxy,
     required bool offlineMode,
     required bool adsBlockEnabled,
     required BackgroundMonitorSettings monitorSettings,
@@ -53,6 +55,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     final sortNotifier = ref.read(connectivitySortEnabledProvider.notifier);
     final appSettingNotifier = ref.read(appSettingProvider.notifier);
     final concurrencyNotifier = ref.read(delayConcurrencyProvider.notifier);
+    final slowThresholdNotifier = ref.read(slowNodeThresholdProvider.notifier);
     final sessionNotifier = ref.read(diySessionProvider.notifier);
     final monitorNotifier = ref.read(
       backgroundMonitorSettingsProvider.notifier,
@@ -207,6 +210,27 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               unawaited(concurrencyNotifier.setConcurrency(n));
             },
           ),
+          _optionsMenuItem<int>(
+            glyph: AppGlyphs.eyeOff,
+            label: 'Hide slow nodes',
+            options: slowNodeThresholdPresetsMs,
+            value: slowThresholdMs,
+            textOf: (ms) => ms == 0 ? 'Off' : '> $ms ms',
+            onSelected: (ms) {
+              unawaited(slowThresholdNotifier.setThresholdMs(ms));
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.dataUsage,
+            label: 'Proxy-only traffic stats',
+            checked: onlyStatisticsProxy,
+            onPressed: () {
+              appSettingNotifier.update(
+                (state) =>
+                    state.copyWith(onlyStatisticsProxy: !onlyStatisticsProxy),
+              );
+            },
+          ),
           PopupMenuItem(
             glyph: AppGlyphs.bolt,
             label: 'Close connections & test',
@@ -263,7 +287,21 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
 
   Future<void> _closeConnectionsAndTest() async {
     await ref.read(coreHandlerProvider).closeConnections();
-    await _proxiesTabKey.currentState?.delayTestCurrentGroup();
+    if (_isTab && _proxiesTabKey.currentState != null) {
+      await _proxiesTabKey.currentState!.delayTestCurrentGroup();
+      return;
+    }
+    final listState = ref.read(proxiesListStateProvider);
+    final unfolded = [
+      for (final group in listState.groups)
+        if (listState.currentUnfoldSet.contains(group.name)) group,
+    ];
+    final proxiesAction = ref.read(proxiesActionProvider.notifier);
+    if (unfolded.isNotEmpty) {
+      await proxiesAction.delayTestGroups(unfolded);
+    } else if (listState.groups.isNotEmpty) {
+      await proxiesAction.delayTestPageGroup(listState.groups.first.name);
+    }
   }
 
   Future<void> _runSiteConnectivityTest() async {
@@ -335,6 +373,10 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
       appSettingProvider.select((state) => state.delayTestTimeout),
     );
     final delayConcurrency = ref.watch(delayConcurrencyProvider);
+    final slowThresholdMs = ref.watch(slowNodeThresholdProvider);
+    final onlyStatisticsProxy = ref.watch(
+      appSettingProvider.select((state) => state.onlyStatisticsProxy),
+    );
     final offlineMode = ref.watch(
       diySessionProvider.select((state) => state.offlineMode),
     );
@@ -368,6 +410,8 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               connectivitySortEnabled: connectivitySortEnabled,
               delayTimeoutMs: delayTimeoutMs,
               delayConcurrency: delayConcurrency,
+              slowThresholdMs: slowThresholdMs,
+              onlyStatisticsProxy: onlyStatisticsProxy,
               offlineMode: offlineMode,
               adsBlockEnabled: adsBlockEnabled,
               monitorSettings: monitorSettings,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -16,6 +18,48 @@ Glyph _glyphOf(Mode mode) => switch (mode) {
   Mode.direct => AppGlyphs.target,
 };
 
+typedef _OutboundOption = ({
+  String label,
+  Glyph glyph,
+  bool selected,
+  VoidCallback onTap,
+});
+
+List<_OutboundOption> _buildOutboundOptions(
+  WidgetRef ref, {
+  required Mode mode,
+  required bool offlineMode,
+}) {
+  return [
+    for (final item in Mode.values)
+      (
+        label: item.label,
+        glyph: _glyphOf(item),
+        selected: !offlineMode && item == mode,
+        onTap: () {
+          DiyMonitorGuard.markModeChanged();
+          if (offlineMode) {
+            unawaited(
+              ref.read(diySessionProvider.notifier).setOfflineMode(false),
+            );
+          }
+          _changeMode(ref, item);
+        },
+      ),
+    (
+      label: 'Offline',
+      glyph: AppGlyphs.wifiOff,
+      selected: offlineMode,
+      onTap: () {
+        DiyMonitorGuard.markModeChanged();
+        unawaited(
+          ref.read(diySessionProvider.notifier).setOfflineMode(!offlineMode),
+        );
+      },
+    ),
+  ];
+}
+
 void _changeMode(WidgetRef ref, Mode mode) {
   if (ref.read(patchClashConfigProvider).mode == mode) return;
   ref.read(setupActionProvider.notifier).changeMode(mode);
@@ -31,6 +75,14 @@ class OutboundModeCard extends ConsumerWidget {
     final mode = ref.watch(
       patchClashConfigProvider.select((state) => state.mode),
     );
+    final offlineMode = ref.watch(
+      diySessionProvider.select((state) => state.offlineMode),
+    );
+    final options = _buildOutboundOptions(
+      ref,
+      mode: mode,
+      offlineMode: offlineMode,
+    );
     final tone = DashboardColors.of(context).tone;
     final style = AppTextStyle.footnote.of(context, emphasized: true);
     return DashboardCard(
@@ -44,30 +96,26 @@ class OutboundModeCard extends ConsumerWidget {
           const SizedBox(height: 12),
           ConnectedButtonGroup(
             children: [
-              for (final (index, item) in Mode.values.indexed)
+              for (final (index, option) in options.indexed)
                 Expanded(
                   child: ConnectedButton(
-                    selected: item == mode,
+                    selected: option.selected,
                     first: index == 0,
-                    last: index == Mode.values.length - 1,
+                    last: index == options.length - 1,
                     outer: _outer,
                     inner: 12,
                     background: tone,
-                    semanticLabel: item.label,
-                    onTap: () => _changeMode(ref, item),
+                    semanticLabel: option.label,
+                    onTap: option.onTap,
                     builder: (foreground) => SizedBox(
                       height: 52,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         spacing: 2,
                         children: [
-                          GlyphIcon(
-                            _glyphOf(item),
-                            size: 18,
-                            color: foreground,
-                          ),
+                          GlyphIcon(option.glyph, size: 18, color: foreground),
                           Text(
-                            item.label,
+                            option.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: style.copyWith(color: foreground),
@@ -97,6 +145,14 @@ class OutboundModeBar extends ConsumerWidget {
     final density = DashboardDensityScope.of(context);
     final mode = ref.watch(
       patchClashConfigProvider.select((state) => state.mode),
+    );
+    final offlineMode = ref.watch(
+      diySessionProvider.select((state) => state.offlineMode),
+    );
+    final options = _buildOutboundOptions(
+      ref,
+      mode: mode,
+      offlineMode: offlineMode,
     );
     final appLocalizations = context.appLocalizations;
     final outer = dashboardCardRadius(density) - _inset;
@@ -131,29 +187,29 @@ class OutboundModeBar extends ConsumerWidget {
               child: ConnectedButtonGroup(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (index, item) in Mode.values.indexed)
+                  for (final (index, option) in options.indexed)
                     Expanded(
                       child: ConnectedButton(
-                        selected: item == mode,
+                        selected: option.selected,
                         first: index == 0,
-                        last: index == Mode.values.length - 1,
+                        last: index == options.length - 1,
                         outer: outer,
                         inner: 10,
                         background: DashboardColors.of(context).tone,
-                        semanticLabel: item.label,
-                        onTap: () => _changeMode(ref, item),
+                        semanticLabel: option.label,
+                        onTap: option.onTap,
                         builder: (foreground) => Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           spacing: 6,
                           children: [
                             GlyphIcon(
-                              _glyphOf(item),
+                              option.glyph,
                               size: 18,
                               color: foreground,
                             ),
                             Flexible(
                               child: Text(
-                                item.label,
+                                option.label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: style.copyWith(color: foreground),

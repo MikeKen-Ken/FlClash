@@ -14,6 +14,25 @@ const autoProbeIntervalPrefKey = 'diy.autoProbe.intervalSeconds';
 const fallbackNotifyEnabledPrefKey = 'diy.fallbackNotify.enabled';
 const autoProbeIntervalPresetsSeconds = [30, 60, 120, 300];
 
+abstract final class DiyMonitorGuard {
+  static const suppressionWindow = Duration(seconds: 60);
+  static DateTime? _suppressedUntil;
+
+  static void markModeChanged({DateTime? now}) {
+    _suppressedUntil = (now ?? DateTime.now()).add(suppressionWindow);
+  }
+
+  static bool isSuppressed({DateTime? now}) {
+    final until = _suppressedUntil;
+    if (until == null) return false;
+    return (now ?? DateTime.now()).isBefore(until);
+  }
+
+  static void resetForTest() {
+    _suppressedUntil = null;
+  }
+}
+
 class BackgroundMonitorSettings {
   final bool autoProbeEnabled;
   final int intervalSeconds;
@@ -208,8 +227,23 @@ class _DiyBackgroundMonitorState extends ConsumerState<DiyBackgroundMonitor>
     ref.listenManual(backgroundMonitorSettingsProvider, (_, _) {
       _rescheduleProbe();
     });
+    ref.listenManual(
+      patchClashConfigProvider.select(
+        (state) => (state.mode, state.tun.enable),
+      ),
+      (_, _) => DiyMonitorGuard.markModeChanged(),
+    );
+    ref.listenManual(
+      diySessionProvider.select((state) => state.offlineMode),
+      (_, _) => DiyMonitorGuard.markModeChanged(),
+    );
+    ref.listenManual(
+      currentProfileIdProvider,
+      (_, _) => DiyMonitorGuard.markModeChanged(),
+    );
     ref.listenManual(groupsProvider, (prev, next) {
-      if (!ref.read(backgroundMonitorSettingsProvider).fallbackNotifyEnabled) {
+      if (!ref.read(backgroundMonitorSettingsProvider).fallbackNotifyEnabled ||
+          DiyMonitorGuard.isSuppressed()) {
         return;
       }
       final selectedMap = ref.read(selectedMapProvider);

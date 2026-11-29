@@ -220,6 +220,11 @@ abstract class MakeRealProfileState with _$MakeRealProfileState {
     String? defaultExitTarget,
     @Default(false) bool safeMode,
     @Default([]) List<MitmModuleSource> mitmModules,
+    @Default(ProfileType.file) ProfileType profileType,
+    int? mixedPortOverride,
+    bool? allowLanOverride,
+    @Default(false) bool disableStrictRouteForLan,
+    @Default(false) bool isAndroid,
   }) = _MakeRealProfileState;
 }
 

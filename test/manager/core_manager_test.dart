@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/test_database_providers.dart';
@@ -165,6 +166,10 @@ void main() {
     try {
       profileSwitchTempDir.deleteSync(recursive: true);
     } catch (_) {}
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
   });
 
   testWidgets('duplicate crash events disconnect the core only once', (
@@ -401,7 +406,11 @@ void main() {
 
     container
         .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(mode: Mode.global, mixedPort: 8899));
+        .update(
+          (state) => state.copyWith(
+            tun: state.tun.copyWith(enable: !state.tun.enable),
+          ),
+        );
     await tester.pump();
 
     expect(setupAction.updates, 1);
@@ -443,7 +452,14 @@ void main() {
     final container = await _pumpCoreManager(
       tester,
       _coreInterface(),
-      overrides: [setupActionProvider.overrideWith(() => setupAction)],
+      overrides: [
+        setupActionProvider.overrideWith(() => setupAction),
+        patchClashConfigProvider.overrideWithBuild(
+          (_, _) => const PatchClashConfig(
+            generalOverrideKeys: {GeneralOverrideKey.testUrl},
+          ),
+        ),
+      ],
     );
 
     container

@@ -51,6 +51,47 @@ final delayConcurrencyProvider =
       DelayConcurrencyNotifier.new,
     );
 
+class SlowNodeThresholdNotifier extends Notifier<int> {
+  var _mutated = false;
+
+  @override
+  int build() {
+    _mutated = false;
+    unawaited(_restore());
+    return 0;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
+      final saved = prefs.getInt(slowNodeThresholdPrefKey);
+      if (saved != null && slowNodeThresholdPresetsMs.contains(saved)) {
+        state = saved;
+      }
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+
+  Future<void> setThresholdMs(int value) async {
+    if (!slowNodeThresholdPresetsMs.contains(value)) return;
+    _mutated = true;
+    state = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(slowNodeThresholdPrefKey, value);
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+}
+
+final slowNodeThresholdProvider =
+    NotifierProvider<SlowNodeThresholdNotifier, int>(
+      SlowNodeThresholdNotifier.new,
+    );
+
 class SiteProbeResultsNotifier extends Notifier<List<SiteProbeResult>> {
   @override
   List<SiteProbeResult> build() => const [];

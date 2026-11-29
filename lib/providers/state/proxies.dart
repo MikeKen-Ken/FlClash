@@ -2,15 +2,8 @@ part of '../state.dart';
 
 @riverpod
 GroupsState currentGroupsState(Ref ref) {
-  final mode = ref.watch(
-    patchClashConfigProvider.select((state) => state.mode),
-  );
   final groups = ref.watch(groupsProvider);
-  final shown = switch (mode) {
-    Mode.direct => const <Group>[],
-    Mode.global => groups,
-    Mode.rule => groups.where((item) => item.hidden == false),
-  };
+  final shown = groups.where((item) => item.hidden == false);
   return GroupsState(value: shown.map(_withoutSelection).toList());
 }
 
@@ -39,9 +32,7 @@ ProxyState proxyState(Ref ref) {
       ),
     ),
   );
-  final mixedPort = ref.watch(
-    patchClashConfigProvider.select((state) => state.mixedPort),
-  );
+  final mixedPort = ref.watch(effectiveMixedPortProvider);
   final moduleBypass = ref.watch(mitmModuleNetworkProvider).value?.bypassDomain;
   return ProxyState(
     isStart: suspend ? false : isStart,
@@ -81,7 +72,8 @@ GroupsState _hideTimeoutProxies(Ref ref, GroupsState groups) {
   final hideTimeoutProxies = ref.watch(
     proxiesStyleSettingProvider.select((state) => state.hideTimeoutProxies),
   );
-  if (!hideTimeoutProxies) {
+  final slowThresholdMs = ref.watch(slowNodeThresholdProvider);
+  if (!hideTimeoutProxies && slowThresholdMs <= 0) {
     return groups;
   }
   return groups.copyWith(
@@ -91,6 +83,8 @@ GroupsState _hideTimeoutProxies(Ref ref, GroupsState groups) {
       delayMap: ref.watch(delaysAtLastTestBatchProvider),
       selectedMap: ref.watch(selectedMapProvider),
       defaultTestUrl: ref.watch(realTestUrlProvider()),
+      hideTimeout: hideTimeoutProxies,
+      maxDelayMs: slowThresholdMs,
     ),
   );
 }

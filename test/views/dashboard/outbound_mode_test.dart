@@ -152,6 +152,7 @@ void main() {
       paints
         ..rsuperellipse()
         ..rsuperellipse()
+        ..rsuperellipse()
         ..rsuperellipse(color: colorScheme.primary),
     );
 

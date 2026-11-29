@@ -60,22 +60,23 @@ abstract class ProfileBase with _$ProfileBase {
 @freezed
 abstract class UpdateParams with _$UpdateParams {
   const factory UpdateParams({
-    @JsonKey(toJson: _tunCoreJson) required Tun tun,
-    @JsonKey(name: 'mixed-port') required int mixedPort,
-    @JsonKey(name: 'allow-lan') required bool allowLan,
-    @JsonKey(name: 'find-process-mode')
-    required FindProcessMode findProcessMode,
-    required Mode mode,
-    @JsonKey(name: 'log-level') required LogLevel logLevel,
-    bool? ipv6,
-    @JsonKey(name: 'tcp-concurrent') bool? tcpConcurrent,
-    @JsonKey(name: 'external-controller')
-    required ExternalControllerStatus externalController,
-    @Default('') String secret,
-    @JsonKey(name: 'unified-delay') bool? unifiedDelay,
-    @Default([]) List<String> authentication,
-    @Default(true) @JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,
-    @Default(24) @JsonKey(name: 'geo-update-interval') int geoUpdateInterval,
+    @JsonKey(includeIfNull: false, toJson: _tunEnableOnlyJson) Tun? tun,
+    @JsonKey(name: 'mixed-port', includeIfNull: false) int? mixedPort,
+    @JsonKey(name: 'allow-lan', includeIfNull: false) bool? allowLan,
+    @JsonKey(name: 'find-process-mode', includeIfNull: false)
+    FindProcessMode? findProcessMode,
+    @JsonKey(includeIfNull: false) Mode? mode,
+    @JsonKey(name: 'log-level', includeIfNull: false) LogLevel? logLevel,
+    @JsonKey(includeIfNull: false) bool? ipv6,
+    @JsonKey(name: 'tcp-concurrent', includeIfNull: false) bool? tcpConcurrent,
+    @JsonKey(name: 'external-controller', includeIfNull: false)
+    ExternalControllerStatus? externalController,
+    @JsonKey(includeIfNull: false) String? secret,
+    @JsonKey(name: 'unified-delay', includeIfNull: false) bool? unifiedDelay,
+    @JsonKey(includeIfNull: false) List<String>? authentication,
+    @JsonKey(name: 'geo-auto-update', includeIfNull: false) bool? geoAutoUpdate,
+    @JsonKey(name: 'geo-update-interval', includeIfNull: false)
+    int? geoUpdateInterval,
     @Default({}) @JsonKey(name: 'geox-url') Map<String, String> geoXUrl,
     required CoreOptions options,
   }) = _UpdateParams;
@@ -360,7 +361,8 @@ abstract class MitmBody with _$MitmBody {
       _$MitmBodyFromJson(json);
 }
 
-Map<String, Object?> _tunCoreJson(Tun tun) => tun.coreJson;
+Map<String, Object?>? _tunEnableOnlyJson(Tun? tun) =>
+    tun == null ? null : {'enable': tun.enable};
 
 @freezed
 abstract class VpnOptions with _$VpnOptions {

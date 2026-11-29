@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/common_button.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/test_app.dart';
 import '../../helpers/host_scaffold.dart';
@@ -16,6 +17,7 @@ void main() {
   late ProviderContainer container;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     container = ProviderContainer(
       overrides: [localIpProvider.overrideWithBuild((_, _) => '192.168.1.23')],
     );
@@ -90,9 +92,9 @@ void main() {
     await tester.pump();
     expect(copied, '192.168.1.23');
 
-    container
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(allowLan: true));
+    await container
+        .read(lanRuntimeOverridesProvider.notifier)
+        .setAllowLanOverride(true);
     await tester.pump();
     await tester.tap(find.byTooltip('Copy'));
     await tester.pump();

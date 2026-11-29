@@ -59,6 +59,7 @@ class Application extends ConsumerStatefulWidget {
 
 class ApplicationState extends ConsumerState<Application> {
   Timer? _autoUpdateProfilesTaskTimer;
+  Timer? _startupCatchUpTimer;
   bool _preHasVpn = false;
   // Windows can only watch SIGINT and SIGHUP.
   final _terminateSignals = system.isDesktop && !system.isWindows
@@ -76,6 +77,16 @@ class ApplicationState extends ConsumerState<Application> {
         exit(0);
       }
       _autoUpdateProfilesTask();
+      _startupCatchUpTimer = Timer(const Duration(seconds: 5), () async {
+        if (!mounted) return;
+        await ref.read(diySyncActionProvider.notifier).runScheduledSyncIfDue();
+        await ref
+            .read(diySyncActionProvider.notifier)
+            .runScheduledAutoBackupIfDue();
+        await ref
+            .read(diyProfilesActionProvider.notifier)
+            .runGlobalUpdateIfDue();
+      });
       _initLink();
       if (!safeModeBuild) {
         unawaited(app?.initShortcuts());
@@ -118,6 +129,9 @@ class ApplicationState extends ConsumerState<Application> {
       await ref.read(resourcesActionProvider.notifier).autoUpdate();
       await ref.read(mitmModulesActionProvider.notifier).autoUpdate();
       await ref.read(diySyncActionProvider.notifier).runScheduledSyncIfDue();
+      await ref
+          .read(diySyncActionProvider.notifier)
+          .runScheduledAutoBackupIfDue();
       await ref.read(diyProfilesActionProvider.notifier).runGlobalUpdateIfDue();
       if (!mounted) {
         return;
@@ -211,6 +225,7 @@ class ApplicationState extends ConsumerState<Application> {
   @override
   void dispose() {
     linkManager.destroy();
+    _startupCatchUpTimer?.cancel();
     _autoUpdateProfilesTaskTimer?.cancel();
     super.dispose();
   }
