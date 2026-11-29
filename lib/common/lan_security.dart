@@ -13,7 +13,7 @@ const lanDevicePolicyPrefKey = 'diy.lanDevicePolicy';
 
 int pickRandomSafeMixedPort({int? currentPort, math.Random? random}) {
   final rng = random ?? math.Random.secure();
-  final span = lanSafePortMax - lanSafePortMin + 1;
+  const span = lanSafePortMax - lanSafePortMin + 1;
   for (var attempt = 0; attempt < 64; attempt++) {
     final candidate = lanSafePortMin + rng.nextInt(span);
     if (lanDisallowedPorts.contains(candidate)) {
