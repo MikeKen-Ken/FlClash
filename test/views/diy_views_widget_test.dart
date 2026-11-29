@@ -109,7 +109,12 @@ void main() {
         child: const TestApp(child: LanDevicesView()),
       ),
     );
-    await tester.pumpAndSettle();
+    const delay = Duration(milliseconds: 25);
+    final deviceTile = find.text('192.168.1.44');
+    for (var i = 0; i < 40 && deviceTile.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(delay));
+      await tester.pump();
+    }
 
     expect(find.text('LAN devices'), findsOneWidget);
     expect(find.text('Max LAN devices'), findsOneWidget);
