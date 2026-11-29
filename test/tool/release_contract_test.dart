@@ -131,14 +131,10 @@ void main() {
       ),
       throwsA(isA<PackageError>()),
     );
+    final cask = _read(homebrewCaskTemplate);
+    final badCask = cask.replaceFirst('PrismGate-', 'PrismGate-LINE-');
     expect(
-      () {
-        final cask = _read(homebrewCaskTemplate);
-        return homebrewAssetNames(
-          cask.replaceFirst('PrismGate-', 'PrismGate-LINE-'),
-          _version,
-        );
-      },
+      () => homebrewAssetNames(badCask, _version),
       throwsA(isA<PackageError>()),
     );
   });

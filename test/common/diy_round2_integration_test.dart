@@ -120,29 +120,27 @@ void main() {
     expect(await downloadRuntimeYamlFromWebDav(transport), legacyText);
   });
 
-  test(
-    'syncs connectivity stats over HTTP WebDAV and honors resets',
-    () async {
-      final now = DateTime.utc(2026, 11, 29, 8);
-      const dayKey = '2026-11-29';
-      final remoteSnap = DeviceSnapshot(
-        v: connectivitySyncProtocolVersion,
-        deviceId: 'remote_phone',
-        revision: 1,
-        slot: 1,
-        updatedAt: now.millisecondsSinceEpoch,
-        resets: const {},
-        generations: const {},
-        data: const {
-          'JP-01': ProxyConnectivityEntry(
-            days: {dayKey: DayConnectivityCounts(success: 4, failure: 0)},
-          ),
-        },
-        clearAll: ClearAllWatermark.zero,
-        deviceName: 'Android Pixel',
-      );
-      final snapFile = snapshotFileName('remote_phone', 1);
-      final remotePath = '$connectivitySyncRemoteDevicesDir/$snapFile';
+  test('syncs connectivity stats over WebDAV and honors resets', () async {
+    final now = DateTime.utc(2026, 11, 29, 8);
+    const dayKey = '2026-11-29';
+    final remoteSnap = DeviceSnapshot(
+      v: connectivitySyncProtocolVersion,
+      deviceId: 'remote_phone',
+      revision: 1,
+      slot: 1,
+      updatedAt: now.millisecondsSinceEpoch,
+      resets: const {},
+      generations: const {},
+      data: const {
+        'JP-01': ProxyConnectivityEntry(
+          days: {dayKey: DayConnectivityCounts(success: 4, failure: 0)},
+        ),
+      },
+      clearAll: ClearAllWatermark.zero,
+      deviceName: 'Android Pixel',
+    );
+    final snapFile = snapshotFileName('remote_phone', 1);
+    final remotePath = '$connectivitySyncRemoteDevicesDir/$snapFile';
     server.files[remotePath] = Uint8List.fromList(
       utf8.encode(json.encode(remoteSnap.toJson())),
     );
@@ -185,9 +183,7 @@ void main() {
   test('activates runtime YAML and rolls back cleanly on failure', () async {
     final profilesDir = Directory(p.join(tempDir.path, 'profiles'))
       ..createSync();
-    final stored = <int, Profile>{
-      1: Profile.normal(id: 1, label: 'Main'),
-    };
+    final stored = <int, Profile>{1: Profile.normal(id: 1, label: 'Main')};
     final mainFile = File(p.join(profilesDir.path, '1.yaml'));
     await mainFile.writeAsString('mode: rule\n');
     int? currentId = 1;
@@ -241,9 +237,7 @@ void main() {
     expect(File(activatedPath).readAsStringSync(), 'mode: direct\n');
   });
 
-  test(
-    'serves runtime YAML via LAN HTTP token URL and stops cleanly',
-    () async {
+  test('serves runtime YAML over LAN HTTP token URL and stops', () async {
     final share = RuntimeLanShareServer();
     const yamlBody = 'mode: rule\nproxies:\n  - {name: HK}\n';
     final session = await share.start(
