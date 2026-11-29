@@ -38,7 +38,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   late final TextEditingController _homeUrlController;
   late final TextEditingController _userAgentController;
   late final TextEditingController _timeoutSecondsController;
-  late final TextEditingController _ageSecretKeyController;
   late final TextEditingController _autoUpdateDurationController;
   late ProfileFetchProxyMode _proxyMode;
   late bool _acceptInvalidCerts;
@@ -65,9 +64,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     );
     _proxyMode = meta.proxyMode;
     _acceptInvalidCerts = meta.acceptInvalidCerts;
-    _ageSecretKeyController = TextEditingController(
-      text: widget.profile.ageSecretKey,
-    );
     _autoUpdate = widget.profile.autoUpdate;
     _autoUpdateDurationController = TextEditingController(
       text: widget.profile.autoUpdateDuration.inMinutes.toString(),
@@ -185,7 +181,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     final interval = int.tryParse(_autoUpdateDurationController.text);
     var profile = current.copyWith(
       url: _urlController.text,
-      ageSecretKey: _ageSecretKeyController.text.trim(),
       label: _labelController.text,
       autoUpdate: _autoUpdate,
       autoUpdateDuration: interval != null && interval > 0
@@ -200,7 +195,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
         previousMeta.acceptInvalidCerts != nextMeta.acceptInvalidCerts;
     final hasUpdate =
         current.url != profile.url ||
-        current.ageSecretKey != profile.ageSecretKey ||
         (widget.profile.type == ProfileType.url && fetchOptionsChanged);
     if (_fileData != null) {
       if (profile.type == ProfileType.url && _autoUpdate) {
@@ -354,7 +348,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     _homeUrlController.dispose();
     _userAgentController.dispose();
     _timeoutSecondsController.dispose();
-    _ageSecretKeyController.dispose();
     _fileInfoNotifier.dispose();
     _autoUpdateDurationController.dispose();
     super.dispose();
@@ -391,7 +384,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
               onChanged: (_) => setState(() {}),
             ),
           ],
-          _AgeSecretKeyField(controller: _ageSecretKeyController),
         ],
       ),
       if (isUrl)
@@ -569,25 +561,6 @@ class _ProfileUrlField extends StatelessWidget {
         autocorrect: false,
         inputFormatters: TextInputLimits.limit(TextInputLimits.url),
         onChanged: onChanged,
-      ),
-    );
-  }
-}
-
-class _AgeSecretKeyField extends StatelessWidget {
-  const _AgeSecretKeyField({required this.controller});
-
-  final TextEditingController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
-    return FormRow(
-      title: appLocalizations.ageSecretKey,
-      trailing: FormRowSecretTextField(
-        controller: controller,
-        hintText: appLocalizations.optional,
-        textInputAction: TextInputAction.next,
       ),
     );
   }

@@ -85,7 +85,7 @@ Future<void> _openMenu(WidgetTester tester, ProviderContainer container) async {
 }
 
 void main() {
-  testWidgets('offers the QR code, file, link, and custom entries', (
+  testWidgets('offers QR code, file, and link while omitting custom profile', (
     tester,
   ) async {
     final container = _containerFor(tester);
@@ -96,7 +96,7 @@ void main() {
     expect(find.text(l10n.qrcode), findsOne);
     expect(find.text(l10n.file), findsOne);
     expect(find.text(l10n.link), findsOne);
-    expect(find.text(l10n.customProfile), findsOne);
+    expect(find.text(l10n.customProfile), findsNothing);
     expect(tester.takeException(), null);
   });
 
@@ -152,7 +152,7 @@ void main() {
     expect(tester.takeException(), null);
   });
 
-  testWidgets('the link import passes the age secret key along', (
+  testWidgets('the link import omits age secret key and submits the link', (
     tester,
   ) async {
     final action = _RecordingProfilesAction();
@@ -163,14 +163,14 @@ void main() {
     final l10n = currentAppLocalizations;
     await tester.tap(find.text(l10n.link));
     await tester.pumpAndSettle();
+    expect(find.text(l10n.ageSecretKey), findsNothing);
     await tester.enterText(_field(l10n.link), 'https://example.com/sub');
-    await tester.enterText(_field(l10n.ageSecretKey), ' AGE-SECRET-KEY-1A ');
     await tester.pump();
     await tester.tap(find.text(l10n.submit));
     await tester.pumpAndSettle();
 
     expect(action.singles, ['https://example.com/sub']);
-    expect(action.ageSecretKeys, ['AGE-SECRET-KEY-1A']);
+    expect(action.ageSecretKeys, ['']);
     expect(tester.takeException(), null);
   });
 

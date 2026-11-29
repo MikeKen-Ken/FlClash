@@ -8,7 +8,6 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'added_rules.dart';
 import 'script.dart';
 
 /// Long enough that a quick apply still reads as one, not as a flicker.
@@ -55,14 +54,7 @@ class _ExtendViewState extends ConsumerState<ExtendView> {
         profileId,
       ).select((state) => (state?.scriptId, state?.exitTargets)),
     );
-    final rules = ref.watch(profileRulesProvider(profileId)).value;
-    final disabledRuleIds = ref
-        .watch(profileDisabledRuleIdsProvider(profileId))
-        .value;
-    if (rules == null || disabledRuleIds == null) {
-      return null;
-    }
-    return [profile, rules, disabledRuleIds];
+    return [profile];
   }
 
   Future<void> _handleApplyNow(List<Object?> inputs) async {
@@ -127,7 +119,6 @@ class _ExtendViewState extends ConsumerState<ExtendView> {
                   child: SizedBox(height: context.sectionsTopPadding),
                 ),
                 const ScriptContent(),
-                const AddedRulesContent(),
                 SliverToBoxAdapter(
                   child: SizedBox(height: context.bottomInset),
                 ),

@@ -44,7 +44,7 @@ class Navigation implements NavigationPort {
         glyph: AppGlyphs.resources,
         label: PageLabel.resources,
         builder: (_) => const ResourcesView(),
-        modes: [NavigationItemMode.more],
+        modes: const [],
       ),
       NavigationItem(
         glyph: AppGlyphs.logs,

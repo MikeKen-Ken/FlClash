@@ -266,7 +266,7 @@ ConfigToggleItem _appSettingToggle({
 class GeneralView extends ConsumerWidget {
   const GeneralView({super.key});
 
-  List<Widget> _startupItems(AppLocalizations appLocalizations) {
+  List<Widget> _startupItems() {
     return [
       if (system.isDesktop) ...[
         _appSettingToggle(
@@ -285,50 +285,17 @@ class GeneralView extends ConsumerWidget {
         select: (state) => state.autoRun,
         update: (state, value) => state.copyWith(autoRun: value),
       ),
-      _appSettingToggle(
-        title: (l) => l.minimizeOnExit,
-        select: (state) => state.minimizeOnExit,
-        update: (state, value) => state.copyWith(minimizeOnExit: value),
-      ),
-      if (system.isAndroid) ...[
+      if (system.isDesktop)
         _appSettingToggle(
-          title: (l) => l.exclude,
-          select: (state) => state.hidden,
-          update: (state, value) => state.copyWith(hidden: value),
+          title: (l) => l.minimizeOnExit,
+          select: (state) => state.minimizeOnExit,
+          update: (state, value) => state.copyWith(minimizeOnExit: value),
         ),
-        _appSettingToggle(
-          title: (l) => l.showNotificationStopAction,
-          select: (state) => state.showNotificationStopAction,
-          update: (state, value) =>
-              state.copyWith(showNotificationStopAction: value),
-        ),
-      ],
     ];
   }
 
   List<Widget> _inboundItems() {
-    return const [
-      PortItem(),
-      _RandomizePortItem(),
-      _AllowLanItem(),
-      _LanEndpointItem(),
-    ];
-  }
-
-  List<Widget> _connectionItems() {
-    return [
-      const DelayTestTimeoutItem(),
-      _appSettingToggle(
-        title: (l) => l.autoCloseConnections,
-        select: (state) => state.closeConnections,
-        update: (state, value) => state.copyWith(closeConnections: value),
-      ),
-      _appSettingToggle(
-        title: (l) => l.onlyStatisticsProxy,
-        select: (state) => state.onlyStatisticsProxy,
-        update: (state, value) => state.copyWith(onlyStatisticsProxy: value),
-      ),
-    ];
+    return const [_RandomizePortItem(), _AllowLanItem(), _LanEndpointItem()];
   }
 
   List<Widget> _logItems() {
@@ -354,16 +321,12 @@ class GeneralView extends ConsumerWidget {
         children: [
           generateSection(
             title: appLocalizations.startupAndBackground,
-            items: _startupItems(appLocalizations),
+            items: _startupItems(),
             footer: appLocalizations.autoRunDesc,
           ),
           generateSection(
             title: appLocalizations.inbound,
             items: _inboundItems(),
-          ),
-          generateSection(
-            title: appLocalizations.connection,
-            items: _connectionItems(),
           ),
           generateSection(
             title: appLocalizations.logsAndDiagnostics,

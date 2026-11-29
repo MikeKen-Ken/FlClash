@@ -42,15 +42,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('keeps only startup, LAN inbound, connection, and log controls', (
+  testWidgets('keeps only startup, DIY LAN inbound, and log controls', (
     tester,
   ) async {
     await pumpGeneralView(tester);
     final l = currentAppLocalizations;
 
     expect(find.widgetWithText(ListHeader, l.requests), findsNothing);
+    expect(find.widgetWithText(ListHeader, l.connection), findsNothing);
     expect(find.text(l.userAgent), findsNothing);
     expect(find.text(l.checkCertificate), findsNothing);
+    expect(find.text(l.port), findsNothing);
+    expect(find.text(l.delayTestTimeout), findsNothing);
+    expect(find.text(l.autoCloseConnections), findsNothing);
+    expect(find.text(l.onlyStatisticsProxy), findsNothing);
     expect(find.text(l.externalController), findsNothing);
     expect(find.text(l.authentication), findsNothing);
     expect(find.text(l.onDemand), findsNothing);
@@ -58,9 +63,10 @@ void main() {
     expect(find.text('Hosts'), findsNothing);
     expect(find.text(l.alwaysFindProcess), findsNothing);
 
+    expect(find.text(l.autoRun), findsOneWidget);
     expect(find.text('Randomize safe port'), findsOneWidget);
+    expect(find.text(l.allowLan), findsOneWidget);
     expect(find.text('LAN endpoint'), findsOneWidget);
-    expect(find.text(l.delayTestTimeout), findsOneWidget);
     expect(find.text(l.logcat), findsOneWidget);
   });
 }

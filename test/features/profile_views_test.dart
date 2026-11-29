@@ -217,15 +217,14 @@ void main() {
     Finder applyNowButton() =>
         find.widgetWithText(FilledButton, currentAppLocalizations.applyNow);
 
-    testWidgets('runs the script ahead of the added rules', (tester) async {
+    testWidgets('offers script selection and omits added rules', (
+      tester,
+    ) async {
       await pumpExtendView(tester);
       final l10n = currentAppLocalizations;
       expect(find.text(l10n.none), findsOneWidget);
-      expect(find.text(l10n.addedRulesAfterScript), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text(l10n.extendScript)).dy,
-        lessThan(tester.getTopLeft(find.text(l10n.addedRules)).dy),
-      );
+      expect(find.text(l10n.extendScript), findsOneWidget);
+      expect(find.text(l10n.addedRules), findsNothing);
 
       await selectScript(tester);
       expect(find.text('alpha'), findsOneWidget);
@@ -607,10 +606,26 @@ void main() {
           FilledButton(onPressed: open, child: const Text('home')),
     );
 
-    testWidgets('opens from the add menu under a default name', (tester) async {
+    Widget openNewCustomButton(WidgetRef ref) => Builder(
+      builder: (context) => FilledButton(
+        onPressed: () {
+          final id = ref
+              .read(profilesActionProvider.notifier)
+              .addCustomProfile(context.appLocalizations.unnamed);
+          unawaited(
+            BaseNavigator.push(
+              context,
+              CustomProfileView(profileId: id, isNew: true),
+            ),
+          );
+        },
+        child: const Text('home'),
+      ),
+    );
+
+    testWidgets('add menu omits custom profile entry', (tester) async {
       setViewport(tester);
       final container = buildContainer(const []);
-
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -619,10 +634,26 @@ void main() {
       );
       await tester.tap(find.text('home'));
       await tester.pumpAndSettle();
-      final l = currentAppLocalizations;
+      expect(find.text(currentAppLocalizations.customProfile), findsNothing);
+    });
 
-      await tester.tap(find.text(l.customProfile));
+    testWidgets('opens under a default name and discards on leave', (
+      tester,
+    ) async {
+      setViewport(tester);
+      final container = buildContainer(const []);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: TestApp(
+            child: Consumer(builder: (_, ref, _) => openNewCustomButton(ref)),
+          ),
+        ),
+      );
+      await tester.tap(find.text('home'));
       await tester.pumpAndSettle();
+      final l = currentAppLocalizations;
 
       expect(find.byType(TextFormField), findsNothing);
       expect(editor, findsOneWidget);
@@ -633,9 +664,7 @@ void main() {
       expect(container.read(profilesProvider), isEmpty);
     });
 
-    testWidgets('opens in the tab the add menu came from on desktop', (
-      tester,
-    ) async {
+    testWidgets('opens in the tab it came from on desktop', (tester) async {
       setViewport(tester);
       final container = buildContainer(const []);
       final tabNavigator = GlobalKey<NavigatorState>();
@@ -646,16 +675,19 @@ void main() {
           child: TestApp(
             child: Navigator(
               key: tabNavigator,
-              pages: [RootPage(child: addMenu())],
+              pages: [
+                RootPage(
+                  child: Consumer(
+                    builder: (_, ref, _) => openNewCustomButton(ref),
+                  ),
+                ),
+              ],
               onDidRemovePage: (_) {},
             ),
           ),
         ),
       );
       await tester.tap(find.text('home'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text(currentAppLocalizations.customProfile));
       await tester.pumpAndSettle();
 
       expect(
