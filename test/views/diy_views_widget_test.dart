@@ -1,6 +1,7 @@
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/diy_models.dart';
 import 'package:fl_clash/core/interface.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/diy/lan_devices.dart';
@@ -87,7 +88,19 @@ void main() {
     tester,
   ) async {
     final core = _MockCore();
-    whenConnections<List<String>>(core, () async => const ['192.168.1.44']);
+    whenConnections<List<String>>(
+      core,
+      () async => [
+        TrackerInfo(
+          id: 't1',
+          start: DateTime.utc(2026, 11, 29),
+          metadata: const Metadata(sourceIP: '192.168.1.44'),
+          chains: const ['DIRECT'],
+          rule: 'MATCH',
+          rulePayload: '',
+        ),
+      ],
+    );
     final container = containerFor(tester, core: core);
 
     await tester.pumpWidget(

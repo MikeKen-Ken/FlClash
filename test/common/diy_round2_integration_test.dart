@@ -136,7 +136,7 @@ void main() {
           days: {dayKey: DayConnectivityCounts(success: 4, failure: 0)},
         ),
       },
-      clearAll: ClearAllWatermark.zero,
+      clearAll: ResetGeneration.absent,
       deviceName: 'Android Pixel',
     );
     final snapFile = snapshotFileName('remote_phone', 1);
@@ -183,10 +183,11 @@ void main() {
   test('activates runtime YAML and rolls back cleanly on failure', () async {
     final profilesDir = Directory(p.join(tempDir.path, 'profiles'))
       ..createSync();
-    final stored = <int, Profile>{1: Profile.normal(id: 1, label: 'Main')};
-    final mainFile = File(p.join(profilesDir.path, '1.yaml'));
+    final mainProfile = Profile.normal(label: 'Main');
+    final stored = <int, Profile>{mainProfile.id: mainProfile};
+    final mainFile = File(p.join(profilesDir.path, '${mainProfile.id}.yaml'));
     await mainFile.writeAsString('mode: rule\n');
-    int? currentId = 1;
+    int? currentId = mainProfile.id;
     int? ownedId;
 
     Future<String> pathFor(int id) async {
