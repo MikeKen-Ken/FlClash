@@ -1064,6 +1064,9 @@ class _TestSetupAction extends SetupAction {
   Completer<void>? firstApplyCompleter;
 
   @override
+  Future<AuthorizeCode> authorizeCore() async => AuthorizeCode.none;
+
+  @override
   Future<bool> setRunning(bool running, {bool initialize = false}) async {
     setRunningCount++;
     return setRunningResult;

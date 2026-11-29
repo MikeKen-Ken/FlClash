@@ -150,7 +150,7 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+    expect(container.read(patchClashConfigProvider).tun.enable, isFalse);
     expect(find.byType(LiquidGlass), findsNothing);
   });
 
@@ -158,12 +158,12 @@ void main() {
     await pumpCard(tester, const NetworkTakeoverCard());
 
     expect(find.text('Port 7890'), findsOneWidget);
-    expect(find.text(currentAppLocalizations.disabled), findsOneWidget);
+    expect(find.text(currentAppLocalizations.enabled), findsOneWidget);
 
     await tester.tap(switchOf(_rowCases[1]));
     await tester.pumpAndSettle();
 
-    expect(find.text(currentAppLocalizations.enabled), findsOneWidget);
+    expect(find.text(currentAppLocalizations.disabled), findsOneWidget);
   });
 
   testWidgets('narrow tiles drop their icons together before a title is cut '

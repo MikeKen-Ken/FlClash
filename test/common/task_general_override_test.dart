@@ -11,12 +11,15 @@ const _profile = <String, dynamic>{
   'geodata-loader': 'standard',
 };
 
-Future<YamlMap> _configOf(PatchClashConfig patchConfig) async {
+Future<YamlMap> _configOf(
+  PatchClashConfig patchConfig, {
+  Map<String, dynamic> rawConfig = _profile,
+}) async {
   final result = await makeRealProfileTask(
     MakeRealProfileState(
       profilesPath: '/profiles',
       profileId: 1,
-      rawConfig: _profile,
+      rawConfig: rawConfig,
       realPatchConfig: patchConfig,
       overrides: const ProfileOverrides(),
       appendSystemDns: false,
@@ -38,8 +41,8 @@ void main() {
     }
   });
 
-  test('replaces only the picked keys', () async {
-    final config = await _configOf(
+  test('preserves profile keys and fills only omitted picked keys', () async {
+    final preserved = await _configOf(
       const PatchClashConfig(
         tcpConcurrent: true,
         geodataLoader: GeodataLoader.memconservative,
@@ -50,10 +53,21 @@ void main() {
       ),
     );
 
-    expect(config['tcp-concurrent'], true);
-    expect(config['geodata-loader'], 'memconservative');
-    expect(config['unified-delay'], false);
-    expect(config['ipv6'], true);
+    expect(preserved['tcp-concurrent'], false);
+    expect(preserved['geodata-loader'], 'standard');
+    expect(preserved['unified-delay'], false);
+    expect(preserved['ipv6'], true);
+
+    final filled = await _configOf(
+      const PatchClashConfig(
+        tcpConcurrent: true,
+        generalOverrideKeys: {GeneralOverrideKey.tcpConcurrent},
+      ),
+      rawConfig: const {'unified-delay': false},
+    );
+
+    expect(filled['tcp-concurrent'], true);
+    expect(filled['unified-delay'], false);
   });
 
   test('keeps the test URL out of the profile', () async {
