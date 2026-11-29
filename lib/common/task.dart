@@ -231,33 +231,55 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
       rawConfig['interface-name'] = realPatchConfig.interfaceName;
   }
   rawConfig['external-ui-url'] = '';
-  rawConfig.addAll(realPatchConfig.generalOverrideJson);
-  rawConfig['log-level'] = realPatchConfig.logLevel.name;
-  rawConfig['keep-alive-interval'] = realPatchConfig.keepAliveInterval;
-  rawConfig['keep-alive-idle'] = realPatchConfig.keepAliveIdle;
-  rawConfig['disable-keep-alive'] = realPatchConfig.disableKeepAlive;
+  for (final MapEntry(:key, :value)
+      in realPatchConfig.generalOverrideJson.entries) {
+    rawConfig.putIfAbsent(key, () => value);
+  }
+  rawConfig.putIfAbsent('log-level', () => realPatchConfig.logLevel.name);
+  rawConfig.putIfAbsent(
+    'keep-alive-interval',
+    () => realPatchConfig.keepAliveInterval,
+  );
+  rawConfig.putIfAbsent('keep-alive-idle', () => realPatchConfig.keepAliveIdle);
+  rawConfig.putIfAbsent(
+    'disable-keep-alive',
+    () => realPatchConfig.disableKeepAlive,
+  );
   rawConfig['routing-mark'] = realPatchConfig.routingMark;
   rawConfig.addAll(
     inboundConfigOf(realPatchConfig, authentication: data.authentication),
   );
-  rawConfig['find-process-mode'] = realPatchConfig.findProcessMode.name;
+  rawConfig.putIfAbsent(
+    'find-process-mode',
+    () => realPatchConfig.findProcessMode.name,
+  );
   rawConfig['mode'] = realPatchConfig.mode.name;
   // auto-route is always on, so without auto-detect-interface the core sends
   // its own outbound back into the TUN unless interface-name binds it, and
-  // interface-name wins over the detected interface anyway. A profile's own
-  // dns-hijack may leave queries to other resolvers unhijacked, so only a
-  // picked key replaces any:53.
-  final tun = {
-    if (rawConfig['tun'] is Map) ...rawConfig['tun'] as Map,
+  // interface-name wins over the detected interface anyway. Preserve profile
+  // tun values first (e.g. stack/mtu/strict-route/dns-hijack) and only drive
+  // live enable/auto-route/auto-detect-interface from runtime toggles.
+  final rawTun = rawConfig['tun'] is Map
+      ? Map<String, dynamic>.from(rawConfig['tun'] as Map)
+      : <String, dynamic>{};
+  final tun = <String, dynamic>{
     'dns-hijack': defaultDnsHijack,
-    ...overrides.tun.overrideJson(overrides.tunOverrideKeys),
     ...realPatchConfig.tun.coreJson,
+    ...rawTun,
+    ...overrides.tun.overrideJson(overrides.tunOverrideKeys),
+    'enable': realPatchConfig.tun.enable,
+    'auto-route': true,
     'auto-detect-interface': true,
   };
   if (data.bypassPrivateRoute) {
+    final existing = tun['route-exclude-address'] is List
+        ? List<dynamic>.from(tun['route-exclude-address'] as List)
+        : <dynamic>[];
+    final seen = existing.map((e) => e.toString()).toSet();
     tun['route-exclude-address'] = [
-      if (tun['route-exclude-address'] case final List routes) ...routes,
-      ...privateRouteAddress,
+      ...existing,
+      for (final cidr in privateRouteAddress)
+        if (!seen.contains(cidr)) cidr,
     ];
   }
   if (data.defaultTunDnsMode case final mode?

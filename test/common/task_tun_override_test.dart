@@ -88,13 +88,16 @@ void main() {
     expect(tun['include-uid'], [1000]);
   });
 
-  test('hijacks every port 53 query over the profile unless a key is '
-      'picked', () async {
+  test('preserves the profile dns-hijack unless a key is picked', () async {
     const profileHijack = {
       'tun': {
         'dns-hijack': ['198.18.0.2:53'],
       },
     };
+    final fallback = await _tunOf(
+      rawConfig: {},
+      overrides: const ProfileOverrides(),
+    );
     final tun = await _tunOf(
       rawConfig: profileHijack,
       overrides: const ProfileOverrides(),
@@ -107,8 +110,46 @@ void main() {
       ),
     );
 
-    expect(tun['dns-hijack'], defaultDnsHijack);
+    expect(fallback['dns-hijack'], defaultDnsHijack);
+    expect(tun['dns-hijack'], ['198.18.0.2:53']);
     expect(picked['dns-hijack'], ['tcp://any:53']);
+  });
+
+  test('preserves profile tun and engine fields with default TUN on', () async {
+    final res = await makeRealProfileTask(
+      MakeRealProfileState(
+        profilesPath: '/profiles',
+        profileId: 1,
+        rawConfig: {
+          'keep-alive-interval': 15,
+          'find-process-mode': 'always',
+          'tun': {
+            'stack': 'mixed',
+            'device': 'vEthernet',
+            'mtu': 1500,
+            'strict-route': true,
+            'endpoint-independent-nat': true,
+          },
+        },
+        realPatchConfig: const PatchClashConfig(),
+        bypassPrivateRoute: false,
+        appendSystemDns: false,
+        proxyGroups: const [],
+        rules: const [],
+        addedRules: const [],
+        defaultUA: 'PrismGate-Test',
+      ),
+    );
+    final doc = loadYaml(res.yaml) as YamlMap;
+    expect(doc['keep-alive-interval'], 15);
+    expect(doc['find-process-mode'], 'always');
+    final tun = doc['tun'] as YamlMap;
+    expect(tun['enable'], isTrue);
+    expect(tun['stack'], 'mixed');
+    expect(tun['device'], 'vEthernet');
+    expect(tun['mtu'], 1500);
+    expect(tun['strict-route'], isTrue);
+    expect(tun['endpoint-independent-nat'], isTrue);
   });
 
   test(

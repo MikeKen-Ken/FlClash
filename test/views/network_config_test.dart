@@ -38,6 +38,7 @@ final _toggleCases = <_ToggleCase>[
     'TUN',
     const TUNItem(),
     (c) => c.read(patchClashConfigProvider).tun.enable,
+    initial: true,
   ),
   _ToggleCase(
     'allow bypass',
@@ -195,21 +196,12 @@ void main() {
       ).map((item) => item.runtimeType).toList();
     }
 
-    test('interface name rows appear only on desktop', () {
+    test('exposes only runtime switches without config override pickers', () {
       final desktopTypes = types(isDesktop: true);
-      expect(desktopTypes, contains(InterfaceNameModeItem));
-      expect(desktopTypes, contains(InterfaceNameItem));
+      expect(desktopTypes, [TUNItem, BypassPrivateRouteItem]);
 
       final androidTypes = types(isDesktop: false);
-      expect(androidTypes, isNot(contains(InterfaceNameModeItem)));
-      expect(androidTypes, isNot(contains(InterfaceNameItem)));
-    });
-
-    test('the interface name row is listed only for the custom mode', () {
-      expect(
-        types(isDesktop: true, isCustomInterfaceName: false),
-        isNot(contains(InterfaceNameItem)),
-      );
+      expect(androidTypes, [BypassPrivateRouteItem]);
     });
   });
 

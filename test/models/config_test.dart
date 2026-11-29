@@ -1274,7 +1274,7 @@ void main() {
       expect(config.patchClashConfig.mixedPort, 7891);
       expect(config.patchClashConfig.mode, Mode.rule);
       expect(config.patchClashConfig.tun.enable, true);
-      expect(config.patchClashConfig.tun.stack, TunStack.mips);
+      expect(config.patchClashConfig.tun.stack, TunStack.mixed);
       expect(config.hotKeyActions, [
         const HotKeyAction(action: HotAction.mode, key: 1),
       ]);

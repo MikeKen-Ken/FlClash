@@ -932,8 +932,7 @@ DOMAIN,c.example,REJECT
       return loadYaml(result.yaml) as YamlMap;
     }
 
-    test('tun takes its stack from the settings and the rest from the '
-        'profile', () async {
+    test('tun takes its stack and rest from the profile', () async {
       final config = await runWith(
         const PatchClashConfig(tun: Tun(stack: TunStack.gvisor, mtu: 1400)),
         {
@@ -947,7 +946,7 @@ DOMAIN,c.example,REJECT
       );
       final tun = config['tun'] as YamlMap;
 
-      expect(tun['stack'], 'gvisor');
+      expect(tun['stack'], 'system');
       expect(tun['auto-route'], true);
       expect(tun['mtu'], 1500);
       expect(tun['strict-route'], true);
@@ -973,14 +972,14 @@ DOMAIN,c.example,REJECT
       expect(config['routing-mark'], 0);
     });
 
-    test('set outbound values replace the profile ones', () async {
+    test('profile outbound values are preserved over defaults', () async {
       final config = await runWith(
         const PatchClashConfig(routingMark: 6666, disableKeepAlive: true),
         {'routing-mark': 1, 'disable-keep-alive': false},
       );
 
       expect(config['routing-mark'], 6666);
-      expect(config['disable-keep-alive'], true);
+      expect(config['disable-keep-alive'], false);
     });
 
     test('the mitm section is the app setting, never the profile', () async {

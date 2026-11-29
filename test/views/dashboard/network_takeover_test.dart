@@ -45,6 +45,7 @@ final _rowCases = <_RowCase>[
     const NetworkTakeoverCard(),
     'TUN',
     (container) => container.read(patchClashConfigProvider).tun.enable,
+    initial: true,
   ),
   _RowCase(
     'VPN',
