@@ -188,7 +188,7 @@ class AddProfileMenu extends ConsumerWidget {
             PopupMenuItem(
               glyph: AppGlyphs.cloudSync,
               label: 'Runtime YAML & LAN Share',
-              subItems: buildRuntimeYamlSubItems(ref),
+              subItems: RuntimeYamlMenu.subItems(ref),
             ),
           ],
         ],

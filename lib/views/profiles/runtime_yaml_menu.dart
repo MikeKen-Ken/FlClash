@@ -9,7 +9,12 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-List<PopupMenuItem> buildRuntimeYamlSubItems(WidgetRef ref) {
+abstract final class RuntimeYamlMenu {
+  static List<PopupMenuItem> subItems(WidgetRef ref) =>
+      _buildRuntimeYamlSubItems(ref);
+}
+
+List<PopupMenuItem> _buildRuntimeYamlSubItems(WidgetRef ref) {
   final dav = ref.watch(davSettingProvider);
   final runtimeInterval = ref.watch(runtimeYamlAutoIntervalProvider);
   return [
@@ -133,19 +138,5 @@ Future<void> _shareRuntimeYamlLanAction(WidgetRef ref) async {
     );
   } finally {
     await server.stop();
-  }
-}
-
-class RuntimeYamlQuickMenu extends ConsumerWidget {
-  const RuntimeYamlQuickMenu({super.key, required this.builder});
-
-  final Widget Function(PopupOpen open) builder;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return PopupAnchor(
-      targetBuilder: builder,
-      popupBuilder: (_) => PopupMenu(items: buildRuntimeYamlSubItems(ref)),
-    );
   }
 }
