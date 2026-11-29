@@ -64,6 +64,14 @@ class MergeInclusionNotifier extends Notifier<Map<int, bool>> {
 
   Future<void> toggle(int profileId) =>
       setIncluded(profileId, !isIncluded(profileId));
+
+  Future<void> remove(int profileId) async {
+    if (!state.containsKey(profileId)) return;
+    _mutated = true;
+    final next = Map<int, bool>.from(state)..remove(profileId);
+    state = next;
+    await _persist(next);
+  }
 }
 
 final mergeInclusionProvider =
@@ -121,6 +129,9 @@ class GlobalUpdateSettingsNotifier extends Notifier<GlobalUpdateSettings> {
       hours: normalizeGlobalUpdateHours(hours ?? state.hours),
     );
     state = next;
+    if (next.enabled) {
+      _disablePerProfileAutoUpdate();
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(globalUpdateEnabledPrefKey, next.enabled);
@@ -128,6 +139,23 @@ class GlobalUpdateSettingsNotifier extends Notifier<GlobalUpdateSettings> {
       await prefs.remove(globalUpdateNextAtPrefKey);
     } catch (_) {
       // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+
+  void _disablePerProfileAutoUpdate() {
+    try {
+      if (!ref.exists(profilesProvider)) {
+        return;
+      }
+      final profiles = ref.read(profilesProvider);
+      final notifier = ref.read(profilesProvider.notifier);
+      for (final profile in profiles) {
+        if (profile.type == ProfileType.url && profile.autoUpdate) {
+          notifier.put(profile.copyWith(autoUpdate: false));
+        }
+      }
+    } catch (_) {
+      // Ignored in isolated provider tests without database bindings.
     }
   }
 }
@@ -143,31 +171,16 @@ class DiyProfilesActionNotifier extends Notifier<bool> {
 
   Future<MergeProfileResult> mergeSelectedProfiles({
     bool triggerUpload = true,
+    Map<int, bool>? inclusionOverride,
   }) async {
     final profiles = ref.read(profilesProvider);
-    final inclusion = ref.read(mergeInclusionProvider);
-    final currentId = ref.read(currentProfileIdProvider);
-    final current = currentId == null ? null : profiles.getProfile(currentId);
-    Profile? targetProfile;
-    if (current != null &&
-        current.type == ProfileType.file &&
-        !isLocalMergeBackupProfile(current)) {
-      targetProfile = current;
-    } else {
-      for (final item in profiles) {
-        if (item.type == ProfileType.file && !isLocalMergeBackupProfile(item)) {
-          targetProfile = item;
-          break;
-        }
-      }
-    }
+    final Map<int, bool> inclusion =
+        inclusionOverride ?? ref.read(mergeInclusionProvider);
+    final targetProfile = findMergeTargetProfile(profiles);
     if (targetProfile == null) {
       throw const MessageException('No local target profile found');
     }
-    final sourcesProfiles = <Profile>[
-      for (final item in profiles)
-        if (item.type == ProfileType.url && inclusion[item.id] != false) item,
-    ];
+    final sourcesProfiles = selectMergeSourceProfiles(profiles, inclusion);
     if (sourcesProfiles.isEmpty) {
       throw const MessageException(
         'No remote subscriptions selected for merging',
@@ -196,6 +209,7 @@ class DiyProfilesActionNotifier extends Notifier<bool> {
       targetYamlRaw: targetRaw,
       sources: sources,
       stats: stats,
+      customRegionOrder: ref.read(customRegionOrderProvider),
     );
 
     final core = ref.read(coreHandlerProvider);
@@ -261,6 +275,20 @@ class DiyProfilesActionNotifier extends Notifier<bool> {
       }
     }
     return merged;
+  }
+
+  Future<MergeProfileResult> setMergeInclusionAndMerge(
+    int profileId,
+    bool included,
+  ) async {
+    await ref
+        .read(mergeInclusionProvider.notifier)
+        .setIncluded(profileId, included);
+    final updatedInclusion = {
+      ...ref.read(mergeInclusionProvider),
+      profileId: included,
+    };
+    return mergeSelectedProfiles(inclusionOverride: updatedInclusion);
   }
 
   Future<MergeProfileResult> updateAllRemoteAndMerge() async {

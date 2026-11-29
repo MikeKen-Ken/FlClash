@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -124,6 +125,87 @@ final selectedRegionByGroupProvider =
       SelectedRegionByGroupNotifier.new,
     );
 
+class CustomRegionOrderNotifier extends Notifier<List<String>> {
+  var _mutated = false;
+
+  @override
+  List<String> build() {
+    _mutated = false;
+    unawaited(_restore());
+    return List<String>.from(defaultCustomProxyOrder);
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
+      final raw = prefs.getString(customProxyOrderPrefKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = json.decode(raw);
+      if (decoded is! List) return;
+      final normalized = normalizeCustomRegionOrder(
+        decoded.map((item) => item.toString()),
+      );
+      state = normalized;
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+
+  Future<void> _persist(List<String> next) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(customProxyOrderPrefKey, json.encode(next));
+    } catch (_) {
+      // Ignored in tests without platform SharedPreferences bindings.
+    }
+  }
+
+  Future<void> setOrder(List<String> nextOrder) async {
+    _mutated = true;
+    final normalized = normalizeCustomRegionOrder(nextOrder);
+    state = normalized;
+    await _persist(normalized);
+  }
+
+  Future<void> moveUp(int index) async {
+    if (index <= 0 || index >= state.length) return;
+    final next = List<String>.from(state);
+    final item = next.removeAt(index);
+    next.insert(index - 1, item);
+    await setOrder(next);
+  }
+
+  Future<void> moveDown(int index) async {
+    if (index < 0 || index >= state.length - 1) return;
+    final next = List<String>.from(state);
+    final item = next.removeAt(index);
+    next.insert(index + 1, item);
+    await setOrder(next);
+  }
+
+  Future<void> addFlag(String flag) async {
+    final trimmed = flag.trim();
+    if (trimmed.isEmpty || state.contains(trimmed)) return;
+    await setOrder([...state, trimmed]);
+  }
+
+  Future<void> removeFlag(String flag) async {
+    if (state.length <= 1) return;
+    await setOrder([
+      for (final item in state)
+        if (item != flag) item,
+    ]);
+  }
+
+  Future<void> reset() => setOrder(List<String>.from(defaultCustomProxyOrder));
+}
+
+final customRegionOrderProvider =
+    NotifierProvider<CustomRegionOrderNotifier, List<String>>(
+      CustomRegionOrderNotifier.new,
+    );
+
 final connectivityStatsProvider = FutureProvider<ConnectivityStatsFile>((
   ref,
 ) async {
@@ -140,6 +222,7 @@ List<Proxy> applyConnectivityOrderToGroup(
   Group group,
   ConnectivityStatsFile stats, {
   bool enabled = false,
+  List<String> customRegionOrder = defaultCustomProxyOrder,
   DateTime? now,
 }) {
   if (!enabled || !group.type.isComputedSelected) {
@@ -149,6 +232,7 @@ List<Proxy> applyConnectivityOrderToGroup(
     proxies: group.all,
     stats: stats,
     now: now,
+    customRegionOrder: customRegionOrder,
     preserveDirectFirst: group.name == 'Direct',
   );
 }
@@ -157,6 +241,7 @@ List<Group> applyConnectivityOrderToGroups(
   List<Group> groups,
   ConnectivityStatsFile stats, {
   bool enabled = false,
+  List<String> customRegionOrder = defaultCustomProxyOrder,
   DateTime? now,
 }) {
   if (!enabled) {
@@ -170,6 +255,7 @@ List<Group> applyConnectivityOrderToGroups(
                 group,
                 stats,
                 enabled: true,
+                customRegionOrder: customRegionOrder,
                 now: now,
               ),
             )
@@ -181,6 +267,7 @@ Future<void> syncLiveConnectivityOrderToCore(
   CoreHandlerInterface core,
   List<Group> groups,
   ConnectivityStatsFile stats, {
+  List<String> customRegionOrder = defaultCustomProxyOrder,
   DateTime? now,
 }) async {
   for (final group in groups) {
@@ -191,6 +278,7 @@ Future<void> syncLiveConnectivityOrderToCore(
       group,
       stats,
       enabled: true,
+      customRegionOrder: customRegionOrder,
       now: now,
     );
     final names = [for (final proxy in sorted) proxy.name];

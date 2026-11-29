@@ -47,3 +47,22 @@ String encodeSanitizedNetworkHealthJson({
   );
   return const JsonEncoder.withIndent('  ').convert(report);
 }
+
+class NetworkRestartCooldownGuard {
+  NetworkRestartCooldownGuard({this.cooldown = const Duration(minutes: 5)});
+
+  final Duration cooldown;
+  DateTime? _lastRestartAt;
+
+  bool canRestart(DateTime now) {
+    final last = _lastRestartAt;
+    if (last == null) {
+      return true;
+    }
+    return now.difference(last) >= cooldown;
+  }
+
+  void recordRestart(DateTime now) {
+    _lastRestartAt = now;
+  }
+}

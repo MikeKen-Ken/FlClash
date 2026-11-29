@@ -6,6 +6,7 @@ import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/config/on_demand.dart';
 import 'package:fl_clash/views/config/user_agents.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -98,6 +99,46 @@ class _AllowLanItem extends ConsumerWidget {
           );
         }
       },
+    );
+  }
+}
+
+class _LanEndpointItem extends ConsumerWidget {
+  const _LanEndpointItem();
+
+  @override
+  Widget build(BuildContext context, ref) {
+    final localIp = ref.watch(localIpProvider);
+    final mixedPort = ref.watch(
+      patchClashConfigProvider.select((state) => state.mixedPort),
+    );
+    final allowLan = ref.watch(
+      patchClashConfigProvider.select((state) => state.allowLan),
+    );
+    final endpoint = localIp != null && localIp.isNotEmpty
+        ? '$localIp:$mixedPort'
+        : null;
+    final subtitleText = endpoint == null
+        ? 'Local IP unavailable'
+        : allowLan
+        ? '$endpoint (tap to copy)'
+        : '$endpoint (Allow LAN disabled)';
+    return ListItem(
+      title: const Text('LAN endpoint'),
+      subtitle: Text(subtitleText),
+      onTap: endpoint == null
+          ? () => unawaited(
+              ref.read(systemActionProvider.notifier).updateLocalIp(),
+            )
+          : () => unawaited(dialogs.copy(endpoint)),
+      trailing: IconButton(
+        tooltip: context.appLocalizations.copy,
+        onPressed: endpoint == null
+            ? null
+            : () => unawaited(dialogs.copy(endpoint)),
+        iconSize: 18,
+        icon: const GlyphIcon(AppGlyphs.copy),
+      ),
     );
   }
 }
@@ -293,6 +334,7 @@ class GeneralView extends ConsumerWidget {
       const PortItem(),
       const _RandomizePortItem(),
       const _AllowLanItem(),
+      const _LanEndpointItem(),
       _clashToggle(
         title: (l) => l.externalController,
         select: (state) =>

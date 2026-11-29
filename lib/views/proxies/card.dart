@@ -32,7 +32,7 @@ void selectGroupProxy(
         case PinnedTapOutcome.pin:
           ref
               .read(proxiesActionProvider.notifier)
-              .changeProxyDebounce(groupName, proxyName);
+              .changeProxyDebounce(groupName, proxyName, force: true);
         case PinnedTapOutcome.testDelay:
           ref
               .read(proxiesActionProvider.notifier)
@@ -40,7 +40,7 @@ void selectGroupProxy(
         case PinnedTapOutcome.unpin:
           ref
               .read(proxiesActionProvider.notifier)
-              .changeProxyDebounce(groupName, '');
+              .changeProxyDebounce(groupName, '', force: true);
       }
       return;
     }
@@ -50,7 +50,11 @@ void selectGroupProxy(
     };
     ref
         .read(proxiesActionProvider.notifier)
-        .changeProxyDebounce(groupName, nextProxyName);
+        .changeProxyDebounce(
+          groupName,
+          nextProxyName,
+          force: isComputedSelected,
+        );
     return;
   }
   dialogs.showBanner(

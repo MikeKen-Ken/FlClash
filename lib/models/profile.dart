@@ -182,10 +182,20 @@ extension ProfileExtension on Profile {
     return _getFile();
   }
 
-  Future<Profile> update({required ValidateConfig validate}) async {
-    final response = await request.getFileResponseForUrl(url);
+  Future<Profile> update({
+    required ValidateConfig validate,
+    DiyProfileMeta? meta,
+    void Function(String homeUrl)? onHomeUrl,
+  }) async {
+    final response = await request.getFileResponseForUrl(url, meta: meta);
     final disposition = response.headers.value('content-disposition');
     final userinfo = response.headers.value('subscription-userinfo');
+    final webPageUrl = normalizeSubscriptionHomeUrl(
+      response.headers.value('profile-web-page-url'),
+    );
+    if (webPageUrl != null) {
+      onHomeUrl?.call(webPageUrl);
+    }
     return copyWith(
       label: label.takeFirstValid([
         getFileNameForDisposition(disposition),

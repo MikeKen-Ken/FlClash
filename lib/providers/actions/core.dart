@@ -3,6 +3,7 @@ part of '../action.dart';
 @Riverpod(keepAlive: true)
 class CoreAction extends _$CoreAction {
   CoreController get _core => ref.read(coreHandlerProvider);
+  final _restartCooldown = NetworkRestartCooldownGuard();
 
   int _requestedRestartRevision = 0;
   Future<bool>? _restartOperation;
@@ -91,6 +92,15 @@ class CoreAction extends _$CoreAction {
     }
     try {
       await _core.reportNetworkChange();
+      final report = await _core.recoverNetwork(
+        kind: 'route-changed',
+        reason: 'connectivity-changed',
+      );
+      final now = DateTime.now();
+      if (report.restartRecommended && _restartCooldown.canRestart(now)) {
+        _restartCooldown.recordRestart(now);
+        unawaited(restartCore());
+      }
     } catch (error) {
       commonPrint.log(
         'reportNetworkChange error: $error',

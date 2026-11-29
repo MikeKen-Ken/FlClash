@@ -56,6 +56,18 @@ class _LanDevicesViewState extends ConsumerState<LanDevicesView> {
     });
   }
 
+  Future<void> _mutateAndApply(Future<void> Function() mutate) async {
+    await mutate();
+    if (ref.read(currentProfileIdProvider) == null) {
+      return;
+    }
+    try {
+      await ref.read(lanDevicePolicyProvider.notifier).applyToCore();
+    } catch (_) {
+      // Ignore hot-apply failures when core is disconnected; state is saved.
+    }
+  }
+
   String _maxLabel(int value) => value == 0 ? 'Unlimited' : '$value';
 
   @override
@@ -90,7 +102,9 @@ class _LanDevicesViewState extends ConsumerState<LanDevicesView> {
                 value: policy.maxDevices,
                 textBuilder: _maxLabel,
                 onChanged: (value) {
-                  unawaited(notifier.setMaxDevices(value));
+                  unawaited(
+                    _mutateAndApply(() => notifier.setMaxDevices(value)),
+                  );
                 },
               ),
               ListItem<String>.options(
@@ -100,7 +114,9 @@ class _LanDevicesViewState extends ConsumerState<LanDevicesView> {
                 value: policy.overLimitAction,
                 textBuilder: (item) => item,
                 onChanged: (value) {
-                  unawaited(notifier.setOverLimitAction(value));
+                  unawaited(
+                    _mutateAndApply(() => notifier.setOverLimitAction(value)),
+                  );
                 },
               ),
               ListItem(
@@ -122,7 +138,9 @@ class _LanDevicesViewState extends ConsumerState<LanDevicesView> {
                     title: Text(ip),
                     subtitle: const Text('Tap to block'),
                     onTap: () {
-                      unawaited(notifier.blockDevice(ip));
+                      unawaited(
+                        _mutateAndApply(() => notifier.blockDevice(ip)),
+                      );
                     },
                   ),
             ],
@@ -138,7 +156,9 @@ class _LanDevicesViewState extends ConsumerState<LanDevicesView> {
                     title: Text(ip),
                     subtitle: const Text('Tap to unblock'),
                     onTap: () {
-                      unawaited(notifier.unblockDevice(ip));
+                      unawaited(
+                        _mutateAndApply(() => notifier.unblockDevice(ip)),
+                      );
                     },
                   ),
             ],

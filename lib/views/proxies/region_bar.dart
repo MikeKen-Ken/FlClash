@@ -1,6 +1,38 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
+
+const double proxyRegionBarExtent = 44;
+
+typedef GroupRegionView = ({
+  List<Proxy> proxies,
+  List<String> flags,
+  String? selectedFlag,
+});
+
+GroupRegionView resolveGroupRegionView({
+  required Group group,
+  required ConnectivityStatsFile stats,
+  required bool connectivitySortEnabled,
+  required String? selectedRegion,
+  List<String> customRegionOrder = defaultCustomProxyOrder,
+}) {
+  final ordered = applyConnectivityOrderToGroup(
+    group,
+    stats,
+    enabled: connectivitySortEnabled,
+    customRegionOrder: customRegionOrder,
+  );
+  final flags = extractGroupRegionFlags(ordered);
+  final effectiveRegion =
+      selectedRegion != null && flags.contains(selectedRegion)
+      ? selectedRegion
+      : null;
+  final proxies = filterProxiesByRegion(ordered, effectiveRegion);
+  return (proxies: proxies, flags: flags, selectedFlag: effectiveRegion);
+}
 
 class ProxyRegionBar extends StatelessWidget {
   final List<String> flags;

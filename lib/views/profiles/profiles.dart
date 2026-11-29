@@ -17,12 +17,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'add.dart';
 import 'edit.dart';
 import 'preview.dart';
+import 'profile_card_diy.dart';
+import 'runtime_yaml_menu.dart';
 
 double get _profileItemHeight {
   final measure = globalState.measure;
   return listRowExtent(
     titleHeight: measure.textHeight(AppTextStyle.headline),
-    subtitleHeight: measure.textHeight(AppTextStyle.footnote),
+    subtitleHeight: measure.textHeight(AppTextStyle.footnote) * 2 + 8,
   );
 }
 
@@ -65,16 +67,33 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
     _isUpdating = false;
   }
 
-  List<IconButtonData> _buildActions(List<Profile> profiles) {
+  List<IconButtonData> _buildActions(
+    List<Profile> profiles, {
+    required bool hasMergeTarget,
+  }) {
     return profiles.isNotEmpty
         ? [
             IconButtonData(
               glyph: AppGlyphs.sync,
               onPressed: () {
-                _updateProfiles(profiles);
+                if (hasMergeTarget) {
+                  unawaited(runUpdateAllAndMergeWithBanner(ref));
+                } else {
+                  _updateProfiles(profiles);
+                }
               },
-              tooltip: context.appLocalizations.update,
+              tooltip: hasMergeTarget
+                  ? 'Update all & merge'
+                  : context.appLocalizations.update,
             ),
+            if (hasMergeTarget)
+              IconButtonData(
+                glyph: AppGlyphs.puzzle,
+                onPressed: () {
+                  unawaited(runProfileMergeWithBanner(ref));
+                },
+                tooltip: 'Merge subscriptions',
+              ),
             IconButtonData(
               glyph: AppGlyphs.sort,
               onPressed: () {
@@ -100,13 +119,39 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final state = ref.watch(profilesStateProvider);
         final spacing = cardSpacingOf(context, ref.watch(viewModeProvider));
         final picker = widget.picker;
+        final lockedLocalId = findMergeTargetProfile(state.profiles)?.id;
+        if (!picker &&
+            lockedLocalId != null &&
+            state.currentProfileId != lockedLocalId) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final latestProfiles = ref.read(profilesProvider);
+            final targetId = findMergeTargetProfile(latestProfiles)?.id;
+            if (targetId != null &&
+                ref.read(currentProfileIdProvider) != targetId) {
+              ref.read(currentProfileIdProvider.notifier).value = targetId;
+            }
+          });
+        }
         return Scaffold(
           isLoading: isLoading,
           title: appLocalizations.profiles,
-          iconActions: picker ? const [] : _buildActions(state.profiles),
+          iconActions: picker
+              ? const []
+              : _buildActions(
+                  state.profiles,
+                  hasMergeTarget: lockedLocalId != null,
+                ),
           actions: state.profiles.isEmpty || picker
               ? null
               : [
+                  RuntimeYamlQuickMenu(
+                    builder: (open) => IconButton(
+                      tooltip: 'Runtime YAML & LAN Share',
+                      onPressed: open,
+                      icon: const GlyphIcon(AppGlyphs.cloudSync),
+                    ),
+                  ),
                   AddProfileMenu(
                     builder: (open) => IconButton(
                       tooltip: appLocalizations.addProfile,
@@ -132,7 +177,10 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
             ),
             child: _ProfilesGrid(
               profiles: state.profiles,
-              currentProfileId: state.currentProfileId,
+              currentProfileId: picker
+                  ? state.currentProfileId
+                  : (lockedLocalId ?? state.currentProfileId),
+              allowProfileSelect: picker || lockedLocalId == null,
               spacing: spacing,
               revealsSelected: !picker,
             ),
@@ -147,12 +195,14 @@ class _ProfilesGrid extends ConsumerStatefulWidget {
   const _ProfilesGrid({
     required this.profiles,
     required this.currentProfileId,
+    required this.allowProfileSelect,
     required this.spacing,
     required this.revealsSelected,
   });
 
   final List<Profile> profiles;
   final int? currentProfileId;
+  final bool allowProfileSelect;
   final double spacing;
   final bool revealsSelected;
 
@@ -278,6 +328,8 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
               key: ValueKey(profile.id),
               profile: profile,
               groupValue: widget.currentProfileId,
+              allowProfileSelect: widget.allowProfileSelect,
+              mergeIncludeEnabled: isMergeSourceAt(profiles, index),
               onChanged: (profileId) {
                 ref.read(currentProfileIdProvider.notifier).value = profileId;
               },
@@ -302,12 +354,16 @@ class ProfileItem extends ConsumerWidget {
   final Profile profile;
   final int? groupValue;
   final void Function(int? value) onChanged;
+  final bool allowProfileSelect;
+  final bool mergeIncludeEnabled;
 
   const ProfileItem({
     super.key,
     required this.profile,
     required this.groupValue,
     required this.onChanged,
+    this.allowProfileSelect = true,
+    this.mergeIncludeEnabled = false,
   });
 
   Future<void> _handleDeleteProfile(BuildContext context, WidgetRef ref) async {
@@ -330,7 +386,11 @@ class ProfileItem extends ConsumerWidget {
     if (res != true) {
       return;
     }
+    final wasMergeSource = mergeIncludeEnabled;
     await profilesAction.deleteProfile(profile.id);
+    if (wasMergeSource) {
+      await remergeAfterDeleteIfNeeded(ref);
+    }
   }
 
   Future<void> _handlePreview(BuildContext context) async {
@@ -435,11 +495,26 @@ class ProfileItem extends ConsumerWidget {
     }
   }
 
-  List<PopupMenuItem> _menuItems(BuildContext context, WidgetRef ref) {
+  List<PopupMenuItem> _menuItems(
+    BuildContext context,
+    WidgetRef ref, {
+    required DiyProfileMeta meta,
+  }) {
     final appLocalizations = context.appLocalizations;
     final isUrl = profile.type == ProfileType.url;
     final isCustom = profile.type == ProfileType.custom;
+    final mergeIncluded = ref.watch(
+      mergeInclusionProvider.select((m) => m[profile.id] != false),
+    );
     return [
+      if (meta.homeUrl.isNotEmpty)
+        PopupMenuItem(
+          glyph: AppGlyphs.openExternal,
+          label: 'Open website',
+          onPressed: () {
+            unawaited(dialogs.openUrl(meta.homeUrl));
+          },
+        ),
       PopupMenuItem(
         glyph: AppGlyphs.edit,
         label: appLocalizations.edit,
@@ -476,15 +551,21 @@ class ProfileItem extends ConsumerWidget {
             updateProfile(ref);
           },
         ),
-        PopupMenuItem(
-          glyph: AppGlyphs.puzzle,
-          label: 'Include in merge',
-          checked: ref.watch(mergeInclusionProvider)[profile.id] != false,
-          onPressed: () {
-            final notifier = ref.read(mergeInclusionProvider.notifier);
-            unawaited(notifier.toggle(profile.id));
-          },
-        ),
+        if (mergeIncludeEnabled)
+          PopupMenuItem(
+            glyph: AppGlyphs.puzzle,
+            label: 'Include in merge',
+            checked: mergeIncluded,
+            onPressed: () {
+              unawaited(
+                toggleProfileMergeInclusionWithBanner(
+                  ref,
+                  profile.id,
+                  !mergeIncluded,
+                ),
+              );
+            },
+          ),
       ],
       if (!isCustom)
         PopupMenuItem(
@@ -540,25 +621,55 @@ class ProfileItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
     final isUpdating = ref.watch(isUpdatingProvider(profile.updatingKey));
     final subscriptionInfo = _subscriptionInfo;
     final isSelected = profile.id == groupValue;
+    final meta = ref.watch(
+      diyProfileMetaProvider.select(
+        (m) => m[profile.id] ?? const DiyProfileMeta(),
+      ),
+    );
+    final mergeIncluded =
+        mergeIncludeEnabled &&
+        ref.watch(mergeInclusionProvider.select((m) => m[profile.id] != false));
     return ContextMenuRegion(
-      menuItems: isUpdating ? null : _menuItems(context, ref),
+      menuItems: isUpdating ? null : _menuItems(context, ref, meta: meta),
       child: Card(
         enterActionsOnRight: true,
         radius: AppCorner.xl,
         isSelected: isSelected,
-        onPressed: () {
-          onChanged(profile.id);
-        },
+        onPressed: allowProfileSelect ? () => onChanged(profile.id) : () {},
         child: ListItem(
           key: Key(profile.id.toString()),
           minTileHeight: _profileItemHeight,
+          leading: mergeIncludeEnabled
+              ? ProfileCardMergeCheckbox(
+                  included: mergeIncluded,
+                  onChanged: (value) {
+                    unawaited(
+                      toggleProfileMergeInclusionWithBanner(
+                        ref,
+                        profile.id,
+                        value ?? !mergeIncluded,
+                      ),
+                    );
+                  },
+                )
+              : null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
-            spacing: 8,
+            spacing: 4,
             children: [
+              ProfileCardQuickActions(
+                isUpdating: isUpdating,
+                homeUrl: meta.homeUrl,
+                isUrl: profile.type == ProfileType.url,
+                syncTooltip: appLocalizations.sync,
+                onSync: () {
+                  unawaited(updateProfile(ref));
+                },
+              ),
               if (profile.type == ProfileType.custom)
                 _GroupsCountChip(profileId: profile.id)
               else
@@ -571,11 +682,11 @@ class ProfileItem extends ConsumerWidget {
             expire: subscriptionInfo?.expireDate,
             style: AppTextStyle.headline.of(context),
           ),
-          subtitle: Text(
-            _subtitle(context),
-            style: AppTextStyle.footnote.of(context).toLighter,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          subtitle: ProfileCardSubtitle(
+            profile: profile,
+            primaryLabel: _subtitle(context),
+            meta: meta,
+            usage: subscriptionInfo?.usage,
           ),
         ),
       ),

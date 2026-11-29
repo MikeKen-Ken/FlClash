@@ -254,6 +254,7 @@ class ProxyGroupView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final connectivitySortEnabled = ref.watch(connectivitySortEnabledProvider);
+    final customRegionOrder = ref.watch(customRegionOrderProvider);
     final stats =
         ref.watch(connectivityStatsProvider).asData?.value ??
         ConnectivityStatsFile.empty;
@@ -261,6 +262,7 @@ class ProxyGroupView extends ConsumerWidget {
       group,
       stats,
       enabled: connectivitySortEnabled,
+      customRegionOrder: customRegionOrder,
     );
     final regionFlags = extractGroupRegionFlags(orderedProxies);
     final selectedRegion = ref.watch(

@@ -40,6 +40,8 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> deleteProfile(int id) async {
     await ref.read(profilesProvider.notifier).del(id);
     await clearEffect(id);
+    unawaited(ref.read(diyProfileMetaProvider.notifier).remove(id));
+    unawaited(ref.read(mergeInclusionProvider.notifier).remove(id));
     final currentProfileId = ref.read(currentProfileIdProvider);
     if (currentProfileId == id) {
       final profiles = ref.read(profilesProvider);
@@ -58,6 +60,9 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> autoUpdateProfiles() async {
+    if (ref.read(globalUpdateSettingsProvider).enabled) {
+      return;
+    }
     for (final id in [
       for (final profile in ref.read(profilesProvider)) profile.id,
     ]) {
@@ -164,6 +169,12 @@ class ProfilesAction extends _$ProfilesAction {
       ref.read(profilesProvider.notifier).put(profile);
       final updated = await profile.update(
         validate: (path, key) => _core.validateProfile(path, key),
+        meta: ref.read(diyProfileMetaProvider)[profile.id],
+        onHomeUrl: (home) => unawaited(
+          ref
+              .read(diyProfileMetaProvider.notifier)
+              .setHomeUrlIfEmpty(profile.id, home),
+        ),
       );
       // The download can take minutes; edits and deletes made meanwhile win.
       final latest = ref.read(profilesProvider).getProfile(profile.id);
@@ -421,6 +432,12 @@ class ProfilesAction extends _$ProfilesAction {
   Future<Profile> _download(Profile profile) {
     return profile.update(
       validate: (path, key) => _core.validateProfile(path, key),
+      meta: ref.read(diyProfileMetaProvider)[profile.id],
+      onHomeUrl: (home) => unawaited(
+        ref
+            .read(diyProfileMetaProvider.notifier)
+            .setHomeUrlIfEmpty(profile.id, home),
+      ),
     );
   }
 

@@ -11,6 +11,9 @@ const supportedSessionRuleTypes = [
 
 const defaultSessionRuleTargets = ['DIRECT', 'REJECT', 'PROXY'];
 
+const proxyAdsRuleLine = 'RULE-SET,ads,REJECT';
+const proxyAdsNameserverKey = 'rule-set:ads';
+
 class SessionRule {
   final String id;
   final String ruleType;
@@ -52,6 +55,7 @@ String buildSessionRulesOverlayYaml({
   required String baseRuntimeYaml,
   required List<SessionRule> rules,
   required bool offlineMode,
+  bool adsBlockEnabled = true,
   LanDevicePolicy? lanPolicy,
 }) {
   final parsed = loadPlainYaml(baseRuntimeYaml);
@@ -76,12 +80,36 @@ String buildSessionRulesOverlayYaml({
   }
   root['clash-for-android'] = cfa;
 
+  if (!adsBlockEnabled && root['dns'] is Map) {
+    final dns = Map<String, Object?>.from(root['dns'] as Map);
+    for (final policyKey in const [
+      'nameserver-policy',
+      'proxy-server-nameserver-policy',
+    ]) {
+      if (dns[policyKey] is Map) {
+        final policy = Map<String, Object?>.from(dns[policyKey] as Map);
+        policy.remove(proxyAdsNameserverKey);
+        if (policy.isEmpty) {
+          dns.remove(policyKey);
+        } else {
+          dns[policyKey] = policy;
+        }
+      }
+    }
+    root['dns'] = dns;
+  }
+
   final sessionLines = <Object?>[for (final r in rules) r.clashRuleLine];
-  if (offlineMode || sessionLines.isNotEmpty) {
+  if (offlineMode || sessionLines.isNotEmpty || !adsBlockEnabled) {
     final existingRules = <Object?>[];
     final rawRules = root['rules'];
     if (rawRules is List) {
-      existingRules.addAll(rawRules);
+      for (final item in rawRules) {
+        if (!adsBlockEnabled && item.toString().trim() == proxyAdsRuleLine) {
+          continue;
+        }
+        existingRules.add(item);
+      }
     }
     if (offlineMode) {
       root['rules'] = <Object?>[

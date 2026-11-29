@@ -9,6 +9,8 @@ import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/diy_profile_meta.dart';
+import 'package:fl_clash/providers/diy_profiles.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -16,7 +18,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum _ProfileField { label, url, autoUpdateInterval }
+import 'edit_meta_section.dart';
+
+enum _ProfileField { label, url, homeUrl, timeoutSeconds, autoUpdateInterval }
 
 class EditProfileView extends ConsumerStatefulWidget {
   final Profile profile;
@@ -30,8 +34,14 @@ class EditProfileView extends ConsumerStatefulWidget {
 class _EditProfileViewState extends ConsumerState<EditProfileView> {
   late final TextEditingController _labelController;
   late final TextEditingController _urlController;
+  late final TextEditingController _descController;
+  late final TextEditingController _homeUrlController;
+  late final TextEditingController _userAgentController;
+  late final TextEditingController _timeoutSecondsController;
   late final TextEditingController _ageSecretKeyController;
   late final TextEditingController _autoUpdateDurationController;
+  late ProfileFetchProxyMode _proxyMode;
+  late bool _acceptInvalidCerts;
   late bool _autoUpdate;
   Uint8List? _editedData;
   bool _attempted = false;
@@ -42,8 +52,19 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   @override
   void initState() {
     super.initState();
+    final meta =
+        ref.read(diyProfileMetaProvider)[widget.profile.id] ??
+        const DiyProfileMeta();
     _labelController = TextEditingController(text: widget.profile.label);
     _urlController = TextEditingController(text: widget.profile.url);
+    _descController = TextEditingController(text: meta.description);
+    _homeUrlController = TextEditingController(text: meta.homeUrl);
+    _userAgentController = TextEditingController(text: meta.userAgent);
+    _timeoutSecondsController = TextEditingController(
+      text: meta.timeoutSeconds?.toString() ?? '',
+    );
+    _proxyMode = meta.proxyMode;
+    _acceptInvalidCerts = meta.acceptInvalidCerts;
     _ageSecretKeyController = TextEditingController(
       text: widget.profile.ageSecretKey,
     );
@@ -90,7 +111,22 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
         message: appLocalizations.profileUrlInvalidValidationDesc,
       );
     }
-    if (!_autoUpdate) {
+    final metaIssue = validateDiyProfileMetaFields(
+      isUrl: true,
+      homeUrlText: _homeUrlController.text,
+      timeoutText: _timeoutSecondsController.text,
+    );
+    if (metaIssue != null) {
+      return (
+        field: switch (metaIssue.field) {
+          DiyProfileMetaField.homeUrl => _ProfileField.homeUrl,
+          DiyProfileMetaField.timeoutSeconds => _ProfileField.timeoutSeconds,
+        },
+        message: metaIssue.message,
+      );
+    }
+    final globalAutoUpdate = ref.read(globalUpdateSettingsProvider).enabled;
+    if (globalAutoUpdate || !_autoUpdate) {
       return null;
     }
     final interval = _autoUpdateDurationController.text;
@@ -126,6 +162,26 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     final current =
         ref.read(profilesProvider).getProfile(widget.profile.id) ??
         widget.profile;
+    final previousMeta =
+        ref.read(diyProfileMetaProvider)[widget.profile.id] ??
+        const DiyProfileMeta();
+    final parsedTimeout = int.tryParse(_timeoutSecondsController.text.trim());
+    final nextMeta = DiyProfileMeta(
+      homeUrl:
+          normalizeSubscriptionHomeUrl(_homeUrlController.text) ??
+          _homeUrlController.text.trim(),
+      description: _descController.text.trim(),
+      userAgent: _userAgentController.text.trim(),
+      timeoutSeconds: parsedTimeout != null && parsedTimeout > 0
+          ? parsedTimeout
+          : null,
+      proxyMode: _proxyMode,
+      acceptInvalidCerts: _acceptInvalidCerts,
+    );
+    final appLocalizations = context.appLocalizations;
+    unawaited(
+      ref.read(diyProfileMetaProvider.notifier).setMeta(current.id, nextMeta),
+    );
     final interval = int.tryParse(_autoUpdateDurationController.text);
     var profile = current.copyWith(
       url: _urlController.text,
@@ -137,10 +193,15 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
           : current.autoUpdateDuration,
     );
     final profilesAction = ref.read(profilesActionProvider.notifier);
-    final appLocalizations = context.appLocalizations;
+    final fetchOptionsChanged =
+        previousMeta.userAgent != nextMeta.userAgent ||
+        previousMeta.timeoutSeconds != nextMeta.timeoutSeconds ||
+        previousMeta.proxyMode != nextMeta.proxyMode ||
+        previousMeta.acceptInvalidCerts != nextMeta.acceptInvalidCerts;
     final hasUpdate =
         current.url != profile.url ||
-        current.ageSecretKey != profile.ageSecretKey;
+        current.ageSecretKey != profile.ageSecretKey ||
+        (widget.profile.type == ProfileType.url && fetchOptionsChanged);
     if (_fileData != null) {
       if (profile.type == ProfileType.url && _autoUpdate) {
         final res = await dialogs.showMessage(
@@ -289,6 +350,10 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   void dispose() {
     _labelController.dispose();
     _urlController.dispose();
+    _descController.dispose();
+    _homeUrlController.dispose();
+    _userAgentController.dispose();
+    _timeoutSecondsController.dispose();
     _ageSecretKeyController.dispose();
     _fileInfoNotifier.dispose();
     _autoUpdateDurationController.dispose();
@@ -300,6 +365,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final isUrl = widget.profile.type == ProfileType.url;
+    final globalUpdate = ref.watch(globalUpdateSettingsProvider);
     final issue = _attempted ? _issue(appLocalizations) : null;
     final sections = [
       generateSection(
@@ -309,29 +375,48 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
             invalid: issue?.field == _ProfileField.label,
             onChanged: _handleChanged,
           ),
-          if (isUrl)
+          ProfileDescriptionField(
+            controller: _descController,
+            onChanged: _handleChanged,
+          ),
+          if (isUrl) ...[
             _ProfileUrlField(
               controller: _urlController,
               invalid: issue?.field == _ProfileField.url,
               onChanged: _handleChanged,
             ),
+            ProfileHomeUrlField(
+              controller: _homeUrlController,
+              invalid: issue?.field == _ProfileField.homeUrl,
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
           _AgeSecretKeyField(controller: _ageSecretKeyController),
         ],
       ),
       if (isUrl)
         generateSection(
           items: [
-            FormRow(
-              title: appLocalizations.autoUpdate,
-              onPressed: () => _setAutoUpdate(!_autoUpdate),
-              trailing: Switch(value: _autoUpdate, onChanged: _setAutoUpdate),
-            ),
-            if (_autoUpdate)
-              _AutoUpdateIntervalField(
-                controller: _autoUpdateDurationController,
-                invalid: issue?.field == _ProfileField.autoUpdateInterval,
-                onChanged: _handleChanged,
+            if (globalUpdate.enabled)
+              ListItem(
+                title: Text(appLocalizations.autoUpdate),
+                subtitle: Text(
+                  'Managed by global schedule (every ${globalUpdate.hours}h)',
+                ),
+              )
+            else ...[
+              FormRow(
+                title: appLocalizations.autoUpdate,
+                onPressed: () => _setAutoUpdate(!_autoUpdate),
+                trailing: Switch(value: _autoUpdate, onChanged: _setAutoUpdate),
               ),
+              if (_autoUpdate)
+                _AutoUpdateIntervalField(
+                  controller: _autoUpdateDurationController,
+                  invalid: issue?.field == _ProfileField.autoUpdateInterval,
+                  onChanged: _handleChanged,
+                ),
+            ],
           ],
         ),
       generateSection(
@@ -343,6 +428,26 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
           ),
         ],
       ),
+      if (isUrl)
+        generateSection(
+          title: 'Subscription fetch options',
+          items: buildRemoteFetchSettingsItems(
+            context: context,
+            appLocalizations: appLocalizations,
+            userAgentController: _userAgentController,
+            timeoutSecondsController: _timeoutSecondsController,
+            timeoutInvalid: issue?.field == _ProfileField.timeoutSeconds,
+            onChanged: _handleChanged,
+            proxyMode: _proxyMode,
+            onProxyModeChanged: (mode) => setState(() {
+              _proxyMode = mode;
+            }),
+            acceptInvalidCerts: _acceptInvalidCerts,
+            onAcceptInvalidCertsChanged: (value) => setState(() {
+              _acceptInvalidCerts = value;
+            }),
+          ),
+        ),
     ];
     return FocusTraversalGroup(
       policy: PageTraversalPolicy(),

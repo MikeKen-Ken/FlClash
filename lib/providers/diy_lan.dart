@@ -94,6 +94,7 @@ class LanDevicePolicyNotifier extends Notifier<LanDevicePolicy> {
       baseRuntimeYaml: baseYaml,
       rules: session.rules,
       offlineMode: session.offlineMode,
+      adsBlockEnabled: session.adsBlockEnabled,
       lanPolicy: state,
     );
     await ref.read(coreHandlerProvider).applyRulesOnly(payload: payload);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -34,6 +36,60 @@ class TrackerMenuScope extends InheritedWidget {
   bool updateShouldNotify(TrackerMenuScope oldWidget) => false;
 }
 
+List<PopupMenuItem> _sessionRuleSubItems(WidgetRef ref, Metadata metadata) {
+  PopupMenuItem buildRuleItem(
+    String label,
+    String ruleType,
+    String payload,
+    String target,
+  ) {
+    return PopupMenuItem(
+      label: label,
+      onPressed: () {
+        unawaited(
+          ref
+              .read(diySessionProvider.notifier)
+              .addRule(ruleType: ruleType, payload: payload, target: target),
+        );
+        dialogs.showBanner(
+          'Added session rule: $ruleType,$payload,$target',
+          level: BannerLevel.success,
+        );
+      },
+    );
+  }
+
+  final host = metadata.host.trim();
+  final ip = metadata.destinationIP.trim();
+  final process = metadata.process.trim();
+  final ipCidr = ip.isEmpty ? '' : (ip.contains(':') ? '$ip/128' : '$ip/32');
+  return [
+    if (host.isNotEmpty) ...[
+      buildRuleItem('Domain → DIRECT ($host)', 'DOMAIN', host, 'DIRECT'),
+      buildRuleItem('Domain → PROXY ($host)', 'DOMAIN', host, 'PROXY'),
+      buildRuleItem('Domain → REJECT ($host)', 'DOMAIN', host, 'REJECT'),
+    ],
+    if (ipCidr.isNotEmpty) ...[
+      buildRuleItem('IP → DIRECT ($ipCidr)', 'IP-CIDR', ipCidr, 'DIRECT'),
+      buildRuleItem('IP → REJECT ($ipCidr)', 'IP-CIDR', ipCidr, 'REJECT'),
+    ],
+    if (process.isNotEmpty) ...[
+      buildRuleItem(
+        'Process → DIRECT ($process)',
+        'PROCESS-NAME',
+        process,
+        'DIRECT',
+      ),
+      buildRuleItem(
+        'Process → REJECT ($process)',
+        'PROCESS-NAME',
+        process,
+        'REJECT',
+      ),
+    ],
+  ];
+}
+
 /// What the ⋯ at the head of a connection's detail offers.
 List<PopupMenuItem> trackerDetailMenuItems(
   BuildContext context,
@@ -51,6 +107,7 @@ List<PopupMenuItem> trackerDetailMenuItems(
     metadata,
     ref.read(patchClashConfigProvider).mitm,
   );
+  final sessionSubItems = _sessionRuleSubItems(ref, metadata);
   return [
     if (metadata.host.isNotEmpty)
       copyMenuItem(appLocalizations.copyHost, metadata.host),
@@ -60,6 +117,13 @@ List<PopupMenuItem> trackerDetailMenuItems(
       appLocalizations.copySummary,
       trackerSummaryText(appLocalizations, trackerInfo),
     ),
+    if (sessionSubItems.isNotEmpty)
+      PopupMenuItem(
+        glyph: AppGlyphs.puzzle,
+        label: 'Temporary session rule',
+        section: const PopupMenuSection(),
+        subItems: sessionSubItems,
+      ),
     if (rsFeature && mitmChange != null)
       PopupMenuItem(
         glyph: AppGlyphs.lock,

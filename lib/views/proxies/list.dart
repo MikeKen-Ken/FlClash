@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card.dart';
 import 'common.dart';
+import 'region_bar.dart';
 import 'unfold.dart';
 
 const _headerInset = 10.0;
@@ -58,6 +59,12 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
 
   GroupOffsets _getGroupOffsets() {
     final state = ref.read(proxiesListStateProvider);
+    final connectivitySortEnabled = ref.read(connectivitySortEnabledProvider);
+    final customRegionOrder = ref.read(customRegionOrderProvider);
+    final stats =
+        ref.read(connectivityStatsProvider).asData?.value ??
+        ConnectivityStatsFile.empty;
+    final selectedRegions = ref.read(selectedRegionByGroupProvider);
     final offsets = <double>[];
     final rowExtent = getRowExtent(state.proxyCardType);
     final columnOffsets = List.filled(_groupColumns, 0.0);
@@ -66,8 +73,18 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
       offsets.add(columnOffsets[column]);
       columnOffsets[column] += listHeaderHeight + _gap;
       if (state.currentUnfoldSet.contains(group.name)) {
-        final rowCount = (group.all.length + _columns - 1) ~/ _columns;
-        columnOffsets[column] += _rowsExtent(rowCount, rowExtent);
+        final regionView = resolveGroupRegionView(
+          group: group,
+          stats: stats,
+          connectivitySortEnabled: connectivitySortEnabled,
+          selectedRegion: selectedRegions[group.name],
+          customRegionOrder: customRegionOrder,
+        );
+        final rowCount = (regionView.proxies.length + _columns - 1) ~/ _columns;
+        final barExtent = regionView.flags.length >= 2
+            ? proxyRegionBarExtent
+            : 0.0;
+        columnOffsets[column] += _rowsExtent(rowCount, rowExtent) + barExtent;
       }
     }
     return GroupOffsets(state.groups, offsets);
@@ -135,16 +152,21 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
 
   void _scrollToGroupSelected(String groupName) {
     final cardType = ref.read(proxiesListStateProvider).proxyCardType;
-    final proxies = ref
-        .read(proxiesListStateProvider)
-        .groups
-        .getGroup(groupName)
-        ?.all;
-    if (proxies == null) {
+    final group = ref.read(proxiesListStateProvider).groups.getGroup(groupName);
+    if (group == null) {
       return;
     }
+    final regionView = resolveGroupRegionView(
+      group: group,
+      stats:
+          ref.read(connectivityStatsProvider).asData?.value ??
+          ConnectivityStatsFile.empty,
+      connectivitySortEnabled: ref.read(connectivitySortEnabledProvider),
+      selectedRegion: ref.read(selectedRegionByGroupProvider)[groupName],
+      customRegionOrder: ref.read(customRegionOrderProvider),
+    );
     final rowOffset = selectedRowOffset(
-      proxies: proxies,
+      proxies: regionView.proxies,
       selectedProxyName: ref.read(selectedProxyNameProvider(groupName)),
       columns: _columns,
       rowExtent: getRowExtent(cardType),
@@ -152,7 +174,11 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
     if (rowOffset == null) {
       return;
     }
-    animateScrollTo(_controller, _getGroupOffset(groupName) + rowOffset);
+    final barOffset = regionView.flags.length >= 2 ? proxyRegionBarExtent : 0.0;
+    animateScrollTo(
+      _controller,
+      _getGroupOffset(groupName) + barOffset + rowOffset,
+    );
   }
 
   @override
@@ -307,6 +333,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     with SingleTickerProviderStateMixin {
   Widget? _rows;
   (double, double)? _rowsShape;
+  List<Proxy>? _rowsProxies;
   double _rowExtent = 0;
   late final _controller = AnimationController(
     vsync: this,
@@ -371,8 +398,12 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
 
   /// Rows past the [count] the unfolding shows stay hidden until it settles,
   /// and build one after another behind the ones it shows.
-  Widget _buildRows(double extent, double unfoldingExtent, int count) {
-    final proxies = widget.group.all;
+  Widget _buildRows(
+    List<Proxy> proxies,
+    double extent,
+    double unfoldingExtent,
+    int count,
+  ) {
     final columns = widget.columns;
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: _headerInset),
@@ -403,28 +434,62 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     );
   }
 
+  bool _sameProxies(List<Proxy>? prev, List<Proxy> next) {
+    if (prev == null || prev.length != next.length) {
+      return false;
+    }
+    for (var i = 0; i < prev.length; i++) {
+      if (prev[i] != next[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final groupName = widget.group.name;
     final isExpand = ref.watch(
       unfoldSetProvider.select((state) => state.contains(groupName)),
     );
+    final connectivitySortEnabled = ref.watch(connectivitySortEnabledProvider);
+    final customRegionOrder = ref.watch(customRegionOrderProvider);
+    final stats =
+        ref.watch(connectivityStatsProvider).asData?.value ??
+        ConnectivityStatsFile.empty;
+    final selectedRegion = ref.watch(
+      selectedRegionByGroupProvider.select((state) => state[groupName]),
+    );
+    final regionView = resolveGroupRegionView(
+      group: widget.group,
+      stats: stats,
+      connectivitySortEnabled: connectivitySortEnabled,
+      selectedRegion: selectedRegion,
+      customRegionOrder: customRegionOrder,
+    );
+    final filteredProxies = regionView.proxies;
+    final hasRegionBar = regionView.flags.length >= 2;
+    final barExtent = hasRegionBar ? proxyRegionBarExtent : 0.0;
     final unfolded = _controller.isCompleted;
     Widget? rows;
-    if (!_controller.isDismissed && widget.group.all.isNotEmpty) {
+    if (!_controller.isDismissed &&
+        (filteredProxies.isNotEmpty || hasRegionBar)) {
       final extent = getRowExtent(widget.cardType);
       final columns = widget.columns;
-      final rowCount = (widget.group.all.length + columns - 1) ~/ columns;
+      final rowCount = (filteredProxies.length + columns - 1) ~/ columns;
       final visible = min(
         rowCount.toDouble(),
         MediaQuery.sizeOf(context).height / extent,
       );
       final count = min(rowCount, visible.floor() + 1);
       final unfoldingExtent =
-          count * extent + (count == rowCount ? _lastRowGrowth : 0);
-      if (_rows == null || _rowsShape != (extent, unfoldingExtent)) {
-        _rows = _buildRows(extent, unfoldingExtent, count);
+          barExtent + count * extent + (count == rowCount ? _lastRowGrowth : 0);
+      if (_rows == null ||
+          _rowsShape != (extent, unfoldingExtent) ||
+          !_sameProxies(_rowsProxies, filteredProxies)) {
+        _rows = _buildRows(filteredProxies, extent, unfoldingExtent, count);
         _rowsShape = (extent, unfoldingExtent);
+        _rowsProxies = filteredProxies;
       }
       if (unfolded) {
         _rowExtent = extent;
@@ -442,6 +507,19 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
         ),
         sliver: SliverMainAxisGroup(
           slivers: [
+            if (hasRegionBar)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: proxyRegionBarExtent,
+                  child: ProxyRegionBar(
+                    flags: regionView.flags,
+                    selectedFlag: regionView.selectedFlag,
+                    onSelected: (flag) => ref
+                        .read(selectedRegionByGroupProvider.notifier)
+                        .select(groupName, flag),
+                  ),
+                ),
+              ),
             _rows!,
             const SliverToBoxAdapter(child: SizedBox(height: _lastRowGrowth)),
           ],
@@ -449,6 +527,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
       );
     } else {
       _rows = null;
+      _rowsProxies = null;
     }
     Widget buildHeader({double floating = 0, double lift = 0}) => SizedBox(
       height: listHeaderHeight,
@@ -468,7 +547,15 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     return SliverPadding(
       padding: EdgeInsets.only(bottom: widget.gap),
       sliver: SliverMainAxisGroup(
-        slivers: [_buildPinnedHeader(isExpand, buildHeader), ?rows],
+        slivers: [
+          _buildPinnedHeader(
+            isExpand,
+            buildHeader,
+            proxyCount: filteredProxies.length,
+            barExtent: barExtent,
+          ),
+          ?rows,
+        ],
       ),
     );
   }
@@ -480,16 +567,20 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
   /// out on every pass, so one beyond the cache area builds nothing.
   Widget _buildPinnedHeader(
     bool isExpand,
-    Widget Function({double floating, double lift}) buildHeader,
-  ) {
+    Widget Function({double floating, double lift}) buildHeader, {
+    required int proxyCount,
+    required double barExtent,
+  }) {
     final columns = widget.columns;
-    final rowCount = (widget.group.all.length + columns - 1) ~/ columns;
-    final rowsExtent = isExpand ? _rowsExtent(rowCount, _rowExtent) : 0.0;
+    final rowCount = (proxyCount + columns - 1) ~/ columns;
+    final rowsExtent = isExpand
+        ? _rowsExtent(rowCount, _rowExtent) + barExtent
+        : 0.0;
     final groupExtent =
         listHeaderHeight +
         (_controller.isDismissed
             ? 0.0
-            : _rowsExtent(rowCount, getRowExtent(widget.cardType)));
+            : _rowsExtent(rowCount, getRowExtent(widget.cardType)) + barExtent);
     final coversRows = !_controller.isDismissed;
     (double, double, double, Color)? headerState;
     Widget? header;

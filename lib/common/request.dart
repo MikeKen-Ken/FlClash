@@ -64,30 +64,81 @@ class Request {
     return FlClashHttpOverrides.findProxyForReader(read, uri);
   }
 
-  Future<Response<T>> _download<T>(String url, ResponseType responseType) {
+  Future<Response<T>> _download<T>(
+    String url,
+    ResponseType responseType, {
+    DiyProfileMeta? meta,
+  }) async {
     final target = downloadTarget(url);
     final cancelToken = CancelToken();
-    return _clashDio
-        .getUri<T>(
-          target.uri,
-          options: Options(responseType: responseType, headers: target.headers),
-          cancelToken: cancelToken,
-        )
-        .timeout(
-          downloadTimeoutDuration,
-          onTimeout: () {
-            cancelToken.cancel();
-            throw DioException.receiveTimeout(
-              timeout: downloadTimeoutDuration,
-              requestOptions: RequestOptions(path: url),
-            );
-          },
-        );
+    final customUa = meta?.userAgent.trim() ?? '';
+    final headers = <String, Object>{
+      ...target.headers,
+      if (customUa.isNotEmpty) HttpHeaders.userAgentHeader: customUa,
+    };
+    final timeout = meta?.timeoutSeconds != null && meta!.timeoutSeconds! > 0
+        ? Duration(seconds: meta.timeoutSeconds!)
+        : downloadTimeoutDuration;
+    final needsCustomClient =
+        meta != null &&
+        (meta.proxyMode != ProfileFetchProxyMode.auto ||
+            meta.acceptInvalidCerts ||
+            customUa.isNotEmpty);
+
+    Dio client = _clashDio;
+    Dio? transientDio;
+    if (needsCustomClient) {
+      transientDio = Dio();
+      transientDio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () {
+          final httpClient = HttpClient();
+          httpClient.findProxy = (Uri uri) {
+            httpClient.userAgent = customUa.isNotEmpty
+                ? customUa
+                : globalState.ua;
+            return switch (meta.proxyMode) {
+              ProfileFetchProxyMode.direct => 'DIRECT',
+              ProfileFetchProxyMode.auto ||
+              ProfileFetchProxyMode.clash => _findProxy(uri),
+            };
+          };
+          if (meta.acceptInvalidCerts) {
+            httpClient.badCertificateCallback = (_, _, _) => true;
+          }
+          return httpClient;
+        },
+      );
+      client = transientDio;
+    }
+
+    try {
+      return await client
+          .getUri<T>(
+            target.uri,
+            options: Options(responseType: responseType, headers: headers),
+            cancelToken: cancelToken,
+          )
+          .timeout(
+            timeout,
+            onTimeout: () {
+              cancelToken.cancel();
+              throw DioException.receiveTimeout(
+                timeout: timeout,
+                requestOptions: RequestOptions(path: url),
+              );
+            },
+          );
+    } finally {
+      transientDio?.close(force: true);
+    }
   }
 
-  Future<Response<Uint8List>> getFileResponseForUrl(String url) async {
+  Future<Response<Uint8List>> getFileResponseForUrl(
+    String url, {
+    DiyProfileMeta? meta,
+  }) async {
     try {
-      return await _download<Uint8List>(url, ResponseType.bytes);
+      return await _download<Uint8List>(url, ResponseType.bytes, meta: meta);
     } catch (e) {
       commonPrint.log(
         'getFileResponseForUrl error ${compactError(e)}',

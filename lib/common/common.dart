@@ -46,6 +46,7 @@ export 'preferences.dart';
 export 'print.dart';
 export 'profile_global_update.dart';
 export 'profile_merge.dart';
+export 'profile_meta.dart';
 export 'protocol.dart';
 export 'provider_reader.dart';
 export 'proxy.dart';

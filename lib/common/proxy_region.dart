@@ -1,6 +1,23 @@
 import 'package:fl_clash/models/models.dart';
 
+const customProxyOrderPrefKey = 'diy.profiles.customProxyOrder';
 const defaultCustomProxyOrder = ['🇭🇰', '🇯🇵', '🇸🇬', '🇹🇼', '🇺🇸'];
+
+List<String> normalizeCustomRegionOrder(Iterable<String> raw) {
+  final unique = <String>[];
+  final seen = <String>{};
+  for (final item in raw) {
+    final flag = item.trim();
+    if (flag.isNotEmpty && seen.add(flag)) {
+      unique.add(flag);
+    }
+  }
+  return unique.isEmpty ? List<String>.from(defaultCustomProxyOrder) : unique;
+}
+
+List<String> get knownRegionFlags => sortRegionFlagsAlphabetically([
+  for (final rule in countryFlagKeywords) rule.flag,
+]);
 
 typedef CountryFlagRule = ({String flag, List<String> keywords});
 

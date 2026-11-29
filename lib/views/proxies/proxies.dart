@@ -6,6 +6,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/diy/connectivity_stats.dart';
 import 'package:fl_clash/views/proxies/list.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -45,12 +46,17 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     required int delayTimeoutMs,
     required int delayConcurrency,
     required bool offlineMode,
+    required bool adsBlockEnabled,
+    required BackgroundMonitorSettings monitorSettings,
   }) {
     final appLocalizations = context.appLocalizations;
     final sortNotifier = ref.read(connectivitySortEnabledProvider.notifier);
     final appSettingNotifier = ref.read(appSettingProvider.notifier);
     final concurrencyNotifier = ref.read(delayConcurrencyProvider.notifier);
     final sessionNotifier = ref.read(diySessionProvider.notifier);
+    final monitorNotifier = ref.read(
+      backgroundMonitorSettingsProvider.notifier,
+    );
     return [
       _optionsMenuItem(
         glyph: AppGlyphs.appsList,
@@ -134,8 +140,25 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
                 ConnectivityStatsFile.empty;
             final core = ref.read(coreHandlerProvider);
             final groups = ref.read(groupsProvider);
-            unawaited(syncLiveConnectivityOrderToCore(core, groups, stats));
+            final customOrder = ref.read(customRegionOrderProvider);
+            unawaited(
+              syncLiveConnectivityOrderToCore(
+                core,
+                groups,
+                stats,
+                customRegionOrder: customOrder,
+              ),
+            );
           }
+        },
+      ),
+      PopupMenuItem(
+        glyph: AppGlyphs.dataUsage,
+        label: 'Connectivity stats & regions',
+        onPressed: () {
+          unawaited(
+            BaseNavigator.push<void>(context, const ConnectivityStatsView()),
+          );
         },
       ),
       _optionsMenuItem<int>(
@@ -172,6 +195,49 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
         label: 'Site connectivity test',
         onPressed: () {
           unawaited(_runSiteConnectivityTest());
+        },
+      ),
+      PopupMenuItem(
+        glyph: AppGlyphs.autoCheckUpdate,
+        label: 'Auto-probe active node',
+        checked: monitorSettings.autoProbeEnabled,
+        onPressed: () {
+          unawaited(
+            monitorNotifier.update(
+              autoProbeEnabled: !monitorSettings.autoProbeEnabled,
+            ),
+          );
+        },
+      ),
+      if (monitorSettings.autoProbeEnabled)
+        _optionsMenuItem<int>(
+          glyph: AppGlyphs.clock,
+          label: 'Auto-probe interval',
+          options: autoProbeIntervalPresetsSeconds,
+          value: monitorSettings.intervalSeconds,
+          textOf: (s) => '${s}s',
+          onSelected: (s) {
+            unawaited(monitorNotifier.update(intervalSeconds: s));
+          },
+        ),
+      PopupMenuItem(
+        glyph: AppGlyphs.info,
+        label: 'Fallback switch alerts',
+        checked: monitorSettings.fallbackNotifyEnabled,
+        onPressed: () {
+          unawaited(
+            monitorNotifier.update(
+              fallbackNotifyEnabled: !monitorSettings.fallbackNotifyEnabled,
+            ),
+          );
+        },
+      ),
+      PopupMenuItem(
+        glyph: AppGlyphs.block,
+        label: 'Block Ads',
+        checked: adsBlockEnabled,
+        onPressed: () {
+          unawaited(sessionNotifier.setAdsBlockEnabled(!adsBlockEnabled));
         },
       ),
       PopupMenuItem(
@@ -262,6 +328,10 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     final offlineMode = ref.watch(
       diySessionProvider.select((state) => state.offlineMode),
     );
+    final adsBlockEnabled = ref.watch(
+      diySessionProvider.select((state) => state.adsBlockEnabled),
+    );
+    final monitorSettings = ref.watch(backgroundMonitorSettingsProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final picker = widget.picker;
     final primaryAction = _buildPrimaryAction();
@@ -289,6 +359,8 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               delayTimeoutMs: delayTimeoutMs,
               delayConcurrency: delayConcurrency,
               offlineMode: offlineMode,
+              adsBlockEnabled: adsBlockEnabled,
+              monitorSettings: monitorSettings,
             ),
       title: context.appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),

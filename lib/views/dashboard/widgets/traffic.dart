@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
@@ -196,6 +197,16 @@ class SpeedCard extends ConsumerWidget {
 class NetworkSpeedCard extends ConsumerWidget {
   const NetworkSpeedCard({super.key});
 
+  Future<void> _resetTraffic(WidgetRef ref) async {
+    try {
+      await ref.read(coreHandlerProvider).resetTraffic();
+    } catch (_) {
+      // Clear local UI counter even if core is disconnected.
+    }
+    ref.read(totalTrafficProvider.notifier).value = const Traffic();
+    dialogs.showBanner('Traffic statistics reset', level: BannerLevel.info);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final traffics = ref.watch(trafficsProvider);
@@ -208,6 +219,18 @@ class NetworkSpeedCard extends ConsumerWidget {
           DashboardCardHeader(
             glyph: AppGlyphs.speed,
             title: context.appLocalizations.networkSpeed,
+            trailing: [
+              Transform.translate(
+                offset: const Offset(8, 0),
+                child: DashboardIconButton(
+                  glyph: AppGlyphs.reset,
+                  tooltip: 'Reset traffic',
+                  onPressed: () {
+                    unawaited(_resetTraffic(ref));
+                  },
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Row(

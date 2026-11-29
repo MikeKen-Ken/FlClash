@@ -44,6 +44,10 @@ class ProxiesAction extends _$ProxiesAction {
   @override
   void build() {
     ref.onDispose(() => _delayFlushTimer?.cancel());
+    _delayTestPool.setConcurrency(ref.read(delayConcurrencyProvider));
+    ref.listen(delayConcurrencyProvider, (_, next) {
+      _delayTestPool.setConcurrency(next);
+    });
     ref.listen(coreStatusProvider, (_, next) {
       if (next != CoreStatus.connected) {
         cancelDelayTests();
@@ -91,7 +95,11 @@ class ProxiesAction extends _$ProxiesAction {
     debouncer.call(FunctionTag.updateGroups, updateGroups, duration: duration);
   }
 
-  void changeProxyDebounce(String groupName, String proxyName) {
+  void changeProxyDebounce(
+    String groupName,
+    String proxyName, {
+    bool force = false,
+  }) {
     _pendingSelectedRollback.putIfAbsent(
       groupName,
       () => _currentSelectedName(groupName),
@@ -102,10 +110,15 @@ class ProxiesAction extends _$ProxiesAction {
     debouncer.call((FunctionTag.changeProxy, groupName), (
       String groupName,
       String proxyName,
+      bool force,
     ) async {
-      await changeProxy(groupName: groupName, proxyName: proxyName);
+      await changeProxy(
+        groupName: groupName,
+        proxyName: proxyName,
+        force: force,
+      );
       updateGroupsDebounce();
-    }, args: [groupName, proxyName]);
+    }, args: [groupName, proxyName, force]);
   }
 
   String _currentSelectedName(String groupName) {
@@ -178,6 +191,7 @@ class ProxiesAction extends _$ProxiesAction {
   Future<void> changeProxy({
     required String groupName,
     required String proxyName,
+    bool force = false,
   }) async {
     final profilesAction = ref.read(profilesActionProvider.notifier);
     final rollbackName =
@@ -186,9 +200,13 @@ class ProxiesAction extends _$ProxiesAction {
     profilesAction.updateCurrentSelectedMap(groupName, proxyName);
     final ChangeProxyResult result;
     try {
-      result = await _core.changeProxy(
-        ChangeProxyParams(groupName: groupName, proxyName: proxyName),
+      final params = ChangeProxyParams(
+        groupName: groupName,
+        proxyName: proxyName,
       );
+      result = force
+          ? await _core.forceChangeProxy(params)
+          : await _core.changeProxy(params);
       if (result.message.isNotEmpty) {
         throw MessageException(result.message);
       }
@@ -396,6 +414,7 @@ class ProxiesAction extends _$ProxiesAction {
     if (targets.isEmpty) {
       return;
     }
+    _delayTestPool.setConcurrency(ref.read(delayConcurrencyProvider));
     final pending = ref.read(pendingDelayTestsProvider.notifier);
     final job = _DelayTestJob(
       targets.map((target) => target.key),

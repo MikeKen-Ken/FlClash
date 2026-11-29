@@ -58,6 +58,46 @@ bool isLocalMergeBackupProfile(Profile profile) {
   return localBackupNamePattern.hasMatch(profile.realLabel);
 }
 
+int findMergeTargetIndex(List<Profile> profiles) {
+  for (var i = 0; i < profiles.length; i++) {
+    final profile = profiles[i];
+    if (profile.type == ProfileType.file &&
+        !isLocalMergeBackupProfile(profile)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+Profile? findMergeTargetProfile(List<Profile> profiles) {
+  final index = findMergeTargetIndex(profiles);
+  return index >= 0 ? profiles[index] : null;
+}
+
+bool isMergeSourceAt(List<Profile> profiles, int index) {
+  final targetIndex = findMergeTargetIndex(profiles);
+  return targetIndex >= 0 &&
+      index > targetIndex &&
+      index < profiles.length &&
+      profiles[index].type == ProfileType.url;
+}
+
+List<Profile> selectMergeSourceProfiles(
+  List<Profile> profiles,
+  Map<int, bool> inclusion,
+) {
+  final targetIndex = findMergeTargetIndex(profiles);
+  if (targetIndex < 0) {
+    return const [];
+  }
+  return [
+    for (var i = targetIndex + 1; i < profiles.length; i++)
+      if (profiles[i].type == ProfileType.url &&
+          inclusion[profiles[i].id] != false)
+        profiles[i],
+  ];
+}
+
 bool isValidMergeProxyNode(Map<String, Object?> proxy) {
   final rawName = proxy['name'];
   if (rawName is! String || rawName.trim().isEmpty) {
@@ -116,18 +156,19 @@ LocalBackupRotationPlan planLocalBackupRotation(List<Profile> profiles) {
   );
 }
 
-int _regionOrderRank(String name) {
+int _regionOrderRank(String name, List<String> customRegionOrder) {
   final flag = resolveProxyRegionFlag(name);
   if (flag == null) {
-    return defaultCustomProxyOrder.length;
+    return customRegionOrder.length;
   }
-  final idx = defaultCustomProxyOrder.indexOf(flag);
-  return idx >= 0 ? idx : defaultCustomProxyOrder.length;
+  final idx = customRegionOrder.indexOf(flag);
+  return idx >= 0 ? idx : customRegionOrder.length;
 }
 
 List<Map<String, Object?>> _rankSourceProxies(
   List<Map<String, Object?>> proxies,
   ConnectivityScoreContext scoreContext,
+  List<String> customRegionOrder,
 ) {
   if (proxies.length <= 1) {
     return proxies;
@@ -148,8 +189,8 @@ List<Map<String, Object?>> _rankSourceProxies(
       b.summary.effectiveDelayMs,
     );
     if (delayCmp != 0) return delayCmp;
-    final rankA = _regionOrderRank(a.name);
-    final rankB = _regionOrderRank(b.name);
+    final rankA = _regionOrderRank(a.name, customRegionOrder);
+    final rankB = _regionOrderRank(b.name, customRegionOrder);
     final rankCmp = rankA.compareTo(rankB);
     if (rankCmp != 0) return rankCmp;
     return a.index.compareTo(b.index);
@@ -161,6 +202,7 @@ MergeProfileResult mergeSubscriptionYamls({
   required String targetYamlRaw,
   required List<MergeSourceInput> sources,
   required ConnectivityStatsFile stats,
+  List<String> customRegionOrder = defaultCustomProxyOrder,
   DateTime? now,
 }) {
   final parsedTarget = loadPlainYaml(targetYamlRaw);
@@ -193,7 +235,11 @@ MergeProfileResult mergeSubscriptionYamls({
         }
       }
     }
-    final ranked = _rankSourceProxies(validProxies, scoreContext);
+    final ranked = _rankSourceProxies(
+      validProxies,
+      scoreContext,
+      customRegionOrder,
+    );
     final flagCounters = <String, int>{};
 
     for (final proxy in ranked) {

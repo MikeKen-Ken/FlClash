@@ -1,17 +1,21 @@
 import 'package:fl_clash/common/connectivity_stats.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/diy_proxies.dart';
+import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/test_profiles.dart';
+
 class _ReorderCore extends CoreHandlerInterface {
   final List<({String groupName, List<String> proxies})> reordered = [];
+  final List<Map<String, Object?>> changeProxyCalls = [];
 
   @override
   Future<CoreLifecycleResult> start() async => const CoreLifecycleResult(
@@ -40,6 +44,10 @@ class _ReorderCore extends CoreHandlerInterface {
         groupName: arguments['group-name'] as String,
         proxies: List<String>.from(arguments['proxies'] as List),
       ));
+    }
+    if (method == CoreMethod.proxySelect && arguments is Map) {
+      changeProxyCalls.add(Map<String, Object?>.from(arguments));
+      return const ChangeProxyResult(changed: true).toJson();
     }
     return null;
   }
@@ -214,5 +222,28 @@ void main() {
     expect(container.read(selectedRegionByGroupProvider)['Auto'], '🇯🇵');
     notifier.toggle('Auto', '🇯🇵');
     expect(container.read(selectedRegionByGroupProvider)['Auto'], isNull);
+  });
+
+  test('changeProxy with force=true sends force flag to core RPC', () async {
+    SharedPreferences.setMockInitialValues({});
+    final core = _ReorderCore();
+    final profile = Profile.normal(label: 'Local');
+    final container = ProviderContainer(
+      overrides: [
+        coreHandlerProvider.overrideWithValue(CoreController.test(core)),
+        profilesProvider.overrideWith(() => TestProfiles([profile])),
+        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(proxiesActionProvider.notifier)
+        .changeProxy(groupName: 'Auto', proxyName: 'HK-01', force: true);
+
+    expect(core.changeProxyCalls, hasLength(1));
+    expect(core.changeProxyCalls.single['group-name'], 'Auto');
+    expect(core.changeProxyCalls.single['proxy-name'], 'HK-01');
+    expect(core.changeProxyCalls.single['force'], isTrue);
   });
 }

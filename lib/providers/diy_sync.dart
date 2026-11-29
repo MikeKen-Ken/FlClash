@@ -249,7 +249,12 @@ class DiySyncActionNotifier extends Notifier<bool> {
       final stats = await loadConnectivityStats(homeDir);
       final core = ref.read(coreHandlerProvider);
       final groups = ref.read(groupsProvider);
-      await syncLiveConnectivityOrderToCore(core, groups, stats);
+      await syncLiveConnectivityOrderToCore(
+        core,
+        groups,
+        stats,
+        customRegionOrder: ref.read(customRegionOrderProvider),
+      );
     }
     return result;
   }

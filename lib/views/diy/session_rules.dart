@@ -49,6 +49,14 @@ class _SessionRulesViewState extends ConsumerState<SessionRulesView> {
                   unawaited(notifier.setOfflineMode(value == true));
                 },
               ),
+              ListItem.checkbox(
+                title: const Text('Block Ads'),
+                subtitle: const Text('Toggle RULE-SET,ads,REJECT'),
+                value: session.adsBlockEnabled,
+                onChanged: (value) {
+                  unawaited(notifier.setAdsBlockEnabled(value == true));
+                },
+              ),
             ],
           ),
           generateSection(
