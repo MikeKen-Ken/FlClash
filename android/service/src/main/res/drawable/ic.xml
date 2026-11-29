@@ -9,9 +9,7 @@
          android:scaleY="1.15"
          android:translateX="-18.0"
          android:translateY="-18.0">
-    <path android:pathData="M120,40 L184,77 L160,91 L120,68 L80,91 L56,77 Z" android:fillColor="#FFFFFF"/>
-    <path android:pathData="M50,88 L74,102 L74,150 L111,171 L111,200 L50,164 Z" android:fillColor="#FFFFFF"/>
-    <path android:pathData="M190,88 L166,102 L166,150 L129,171 L129,200 L190,164 Z" android:fillColor="#FFFFFF"/>
-    <path android:pathData="M120,86 L148,120 L120,154 L92,120 Z" android:fillColor="#FFFFFF"/>
+    <path android:pathData="M120,40 L190,80 L190,160 L120,200 L50,160 L50,80 Z M120,62 L69,91 L69,149 L120,178 L171,149 L171,91 Z" android:fillColor="#FFFFFF"/>
+    <path android:pathData="M120,80 L154,120 L120,160 L86,120 Z" android:fillColor="#FFFFFF"/>
   </group>
 </vector>
