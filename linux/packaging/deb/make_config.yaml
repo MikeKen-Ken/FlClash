@@ -1,8 +1,8 @@
-display_name: FlClash
-package_name: FlClash
+display_name: PrismGate
+package_name: PrismGate
 maintainer:
-  name: chen08209
-  email: chen08209@gmail.com
+  name: MikeKen-Ken
+  email: MikeKen-Ken@users.noreply.github.com
 
 priority: optional
 section: x11
@@ -25,14 +25,15 @@ supported_mime_type:
   - x-scheme-handler/clash
   - x-scheme-handler/clashmeta
   - x-scheme-handler/flclash
+  - x-scheme-handler/prismgate
 
 keywords:
-  - FlClash
+  - PrismGate
   - Clash
   - ClashMeta
   - Proxy
 
-generic_name: FlClash
+generic_name: PrismGate
 
 categories:
   - Network

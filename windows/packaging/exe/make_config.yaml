@@ -1,8 +1,8 @@
 script_template: inno_setup.iss
-app_id: 728B3532-C74B-4870-9068-BE70FE12A3E6
-app_name: FlClash
-publisher: chen08209
-publisher_url: https://github.com/chen08209/FlClash
-display_name: FlClash
-executable_name: FlClash.exe
+app_id: A9D4E7C1-5F2B-4B8E-9C3A-7E1D2F8B4C60
+app_name: PrismGate
+publisher: MikeKen-Ken
+publisher_url: https://github.com/MikeKen-Ken/FlClash
+display_name: PrismGate
+executable_name: PrismGate.exe
 setup_icon_file: windows\runner\resources\app_icon.ico
