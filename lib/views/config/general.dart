@@ -1,13 +1,11 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/config/on_demand.dart';
 import 'package:fl_clash/views/config/user_agents.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
@@ -251,20 +249,6 @@ class ExternalControllerSecretItem extends ConsumerWidget {
   }
 }
 
-ConfigToggleItem _clashToggle({
-  required ConfigLabel title,
-  required bool Function(PatchClashConfig state) select,
-  required PatchClashConfig Function(PatchClashConfig state, bool value) update,
-}) {
-  return ConfigToggleItem(
-    title: title,
-    selector: patchClashConfigProvider.select(select),
-    onChanged: (ref, value) => ref
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => update(state, value)),
-  );
-}
-
 ConfigToggleItem _appSettingToggle({
   required ConfigLabel title,
   required bool Function(AppSettingProps state) select,
@@ -301,10 +285,6 @@ class GeneralView extends ConsumerWidget {
         select: (state) => state.autoRun,
         update: (state, value) => state.copyWith(autoRun: value),
       ),
-      ListItem.open(
-        title: Text(appLocalizations.onDemand),
-        widget: const OnDemandView(),
-      ),
       _appSettingToggle(
         title: (l) => l.minimizeOnExit,
         select: (state) => state.minimizeOnExit,
@@ -326,33 +306,12 @@ class GeneralView extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _inboundItems({
-    required bool authentication,
-    required bool externalController,
-  }) {
-    return [
-      const PortItem(),
-      const _RandomizePortItem(),
-      const _AllowLanItem(),
-      const _LanEndpointItem(),
-      _clashToggle(
-        title: (l) => l.externalController,
-        select: (state) =>
-            state.externalController == ExternalControllerStatus.open,
-        update: (state, value) => state
-            .copyWith(
-              externalController: value
-                  ? ExternalControllerStatus.open
-                  : ExternalControllerStatus.close,
-            )
-            .ensureControllerSecret(),
-      ),
-      if (externalController) const ExternalControllerSecretItem(),
-      const AuthenticationItem(),
-      if (authentication) ...const [
-        AuthenticationAccountItem(),
-        AuthenticationPasswordItem(),
-      ],
+  List<Widget> _inboundItems() {
+    return const [
+      PortItem(),
+      _RandomizePortItem(),
+      _AllowLanItem(),
+      _LanEndpointItem(),
     ];
   }
 
@@ -372,17 +331,6 @@ class GeneralView extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _requestItems() {
-    return [
-      const UaItem(),
-      _appSettingToggle(
-        title: (l) => l.checkCertificate,
-        select: (state) => state.checkCertificate,
-        update: (state, value) => state.copyWith(checkCertificate: value),
-      ),
-    ];
-  }
-
   List<Widget> _logItems() {
     return [
       _appSettingToggle(
@@ -396,14 +344,6 @@ class GeneralView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final appLocalizations = context.appLocalizations;
-    final authentication = ref.watch(
-      networkSettingProvider.select((state) => state.authentication.enable),
-    );
-    final externalController = ref.watch(
-      patchClashConfigProvider.select(
-        (state) => state.externalController == ExternalControllerStatus.open,
-      ),
-    );
     return BaseScaffold(
       title: appLocalizations.general,
       body: ListView(
@@ -418,17 +358,8 @@ class GeneralView extends ConsumerWidget {
             footer: appLocalizations.autoRunDesc,
           ),
           generateSection(
-            title: appLocalizations.requests,
-            items: _requestItems(),
-            footer: appLocalizations.checkCertificateDesc,
-          ),
-          generateSection(
             title: appLocalizations.inbound,
-            items: _inboundItems(
-              authentication: authentication,
-              externalController: externalController,
-            ),
-            footer: appLocalizations.externalControllerDesc,
+            items: _inboundItems(),
           ),
           generateSection(
             title: appLocalizations.connection,

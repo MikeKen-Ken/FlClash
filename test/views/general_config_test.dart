@@ -42,30 +42,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('keeps the update settings off the requests group', (
+  testWidgets('keeps only startup, LAN inbound, connection, and log controls', (
     tester,
   ) async {
     await pumpGeneralView(tester);
     final l = currentAppLocalizations;
 
-    expect(find.widgetWithText(ListHeader, l.requests), findsOneWidget);
-    expect(find.text(l.userAgent), findsOneWidget);
-    expect(find.text(l.checkCertificate), findsOneWidget);
-    expect(find.text(l.checkCertificateDesc), findsOneWidget);
-    expect(find.text(l.autoCheckUpdate), findsNothing);
-    expect(find.text(l.updateChannel), findsNothing);
-  });
-
-  testWidgets('omits core override editors while keeping runtime controls', (
-    tester,
-  ) async {
-    await pumpGeneralView(tester);
-    final l = currentAppLocalizations;
-
+    expect(find.widgetWithText(ListHeader, l.requests), findsNothing);
+    expect(find.text(l.userAgent), findsNothing);
+    expect(find.text(l.checkCertificate), findsNothing);
+    expect(find.text(l.externalController), findsNothing);
+    expect(find.text(l.authentication), findsNothing);
+    expect(find.text(l.onDemand), findsNothing);
     expect(find.text(l.addOverrideEntry), findsNothing);
     expect(find.text('Hosts'), findsNothing);
     expect(find.text(l.alwaysFindProcess), findsNothing);
+
     expect(find.text('Randomize safe port'), findsOneWidget);
+    expect(find.text('LAN endpoint'), findsOneWidget);
+    expect(find.text(l.delayTestTimeout), findsOneWidget);
     expect(find.text(l.logcat), findsOneWidget);
   });
 }

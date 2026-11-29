@@ -501,30 +501,7 @@ class VpnSections extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final appLocalizations = context.appLocalizations;
-    final authenticationEnable = ref.watch(
-      networkSettingProvider.select((state) => state.authentication.enable),
-    );
-    return Column(
-      children: [
-        generateSection(items: const [VPNItem()]),
-        generateSection(
-          title: 'VPN',
-          items: const [
-            VpnSystemProxyItem(),
-            BypassDomainItem(),
-            AllowBypassItem(),
-            Ipv6Item(),
-            DNSHijackingItem(),
-          ],
-          footer: [
-            if (authenticationEnable)
-              appLocalizations.authenticationSystemProxyDesc,
-            appLocalizations.bypassDomainDesc,
-          ].join('\n'),
-        ),
-      ],
-    );
+    return generateSection(items: const [VPNItem()]);
   }
 }
 
@@ -534,17 +511,9 @@ class SystemProxySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final appLocalizations = context.appLocalizations;
-    final pacMode = ref.watch(
-      networkSettingProvider.select((state) => state.pacMode),
-    );
     return generateSection(
       title: appLocalizations.system,
-      items: [
-        const SystemProxyItem(),
-        const PacModeItem(),
-        if (pacMode) const PacScriptItem() else const BypassDomainItem(),
-        if (system.isWindows) const LoopbackItem(),
-      ],
+      items: const [SystemProxyItem()],
     );
   }
 }

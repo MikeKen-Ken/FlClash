@@ -44,9 +44,14 @@ class ProxiesAction extends _$ProxiesAction {
   @override
   void build() {
     ref.onDispose(() => _delayFlushTimer?.cancel());
-    _delayTestPool.setConcurrency(ref.read(delayConcurrencyProvider));
+    final concurrencyNotifier = ref.read(delayConcurrencyProvider.notifier);
+    if (concurrencyNotifier.hasCustomSelection) {
+      _delayTestPool.setConcurrency(ref.read(delayConcurrencyProvider));
+    }
     ref.listen(delayConcurrencyProvider, (_, next) {
-      _delayTestPool.setConcurrency(next);
+      if (ref.read(delayConcurrencyProvider.notifier).hasCustomSelection) {
+        _delayTestPool.setConcurrency(next);
+      }
     });
     ref.listen(coreStatusProvider, (_, next) {
       if (next != CoreStatus.connected) {
@@ -414,7 +419,9 @@ class ProxiesAction extends _$ProxiesAction {
     if (targets.isEmpty) {
       return;
     }
-    _delayTestPool.setConcurrency(ref.read(delayConcurrencyProvider));
+    if (ref.read(delayConcurrencyProvider.notifier).hasCustomSelection) {
+      _delayTestPool.setConcurrency(ref.read(delayConcurrencyProvider));
+    }
     final pending = ref.read(pendingDelayTestsProvider.notifier);
     final job = _DelayTestJob(
       targets.map((target) => target.key),

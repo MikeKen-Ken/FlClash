@@ -30,12 +30,10 @@ Widget buildManagerStack({
       ? WindowHeaderContainer(child: child)
       : VpnManager(child: child);
   final state = AppStateManager(
-    child: DiyBackgroundMonitor(
-      child: CoreManager(
-        child: ConnectivityManager(
-          onConnectivityChanged: onConnectivityChanged,
-          child: platformApp,
-        ),
+    child: CoreManager(
+      child: ConnectivityManager(
+        onConnectivityChanged: onConnectivityChanged,
+        child: platformApp,
       ),
     ),
   );
@@ -206,7 +204,7 @@ class ApplicationState extends ConsumerState<Application> {
                 child: prismApp,
               );
       },
-      child: const HomePage(),
+      child: const DiyBackgroundMonitor(child: HomePage()),
     );
   }
 

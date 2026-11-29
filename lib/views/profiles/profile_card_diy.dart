@@ -143,7 +143,7 @@ class ProfileCardSubtitle extends StatelessWidget {
           SizedBox(
             height: 3,
             width: double.infinity,
-            child: ClipRRect(
+            child: ClipRSuperellipse(
               borderRadius: BorderRadius.circular(2),
               child: DecoratedBox(
                 decoration: BoxDecoration(

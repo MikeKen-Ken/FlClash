@@ -247,12 +247,12 @@ void main() {
     await tester.tap(advanced);
     await tester.pumpAndSettle();
 
-    expect(find.text('Custom'), findsOneWidget);
-
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(FiltersView), findsOneWidget);
+    expect(find.text('LAN devices'), findsOneWidget);
+    expect(find.text('Network health'), findsOneWidget);
+    expect(find.text('Session rules'), findsOneWidget);
+    expect(find.text('Custom'), findsNothing);
+    expect(find.text('Filters'), findsNothing);
+    expect(find.text(currentAppLocalizations.httpsDecryption), findsNothing);
     expect(tester.takeException(), null);
   });
 

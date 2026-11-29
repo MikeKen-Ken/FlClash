@@ -6,10 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class DelayConcurrencyNotifier extends Notifier<int> {
   var _mutated = false;
+  var _hasCustomSelection = false;
+
+  bool get hasCustomSelection => _hasCustomSelection;
 
   @override
   int build() {
     _mutated = false;
+    _hasCustomSelection = false;
     unawaited(_restore());
     return defaultDelayConcurrencyPreset;
   }
@@ -20,6 +24,7 @@ class DelayConcurrencyNotifier extends Notifier<int> {
       if (!ref.mounted || _mutated) return;
       final saved = prefs.getInt(delayConcurrencyPrefKey);
       if (saved != null && delayConcurrencyPresets.contains(saved)) {
+        _hasCustomSelection = true;
         state = saved;
       }
     } catch (_) {
@@ -30,6 +35,7 @@ class DelayConcurrencyNotifier extends Notifier<int> {
   Future<void> setConcurrency(int value) async {
     if (!delayConcurrencyPresets.contains(value)) return;
     _mutated = true;
+    _hasCustomSelection = true;
     state = value;
     try {
       final prefs = await SharedPreferences.getInstance();

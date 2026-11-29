@@ -11,14 +11,14 @@ import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/list_item.dart';
 import 'package:fl_clash/views/config/advanced.dart';
 import 'package:fl_clash/views/config/mitm.dart';
+import 'package:fl_clash/views/config/mitm_modules.dart';
+import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:prism_ui/prism_ui.dart';
 
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
@@ -87,6 +87,39 @@ final _renewed = _certificate.copyWith(
   fingerprint: 'EF:01',
   subject: 'FlClash CA 0000EF01',
 );
+
+class _MitmTestHost extends ConsumerWidget {
+  const _MitmTestHost({this.isAndroid = false});
+
+  final bool isAndroid;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    return Scaffold(
+      title: appLocalizations.mitm,
+      body: ListView(
+        children: [
+          generateSection(
+            title: appLocalizations.mitm,
+            footer: isAndroid ? appLocalizations.mitmAndroidRootDesc : null,
+            last: true,
+            items: [
+              const MitmEnableItem(),
+              const MitmModulesItem(),
+              const MitmHostnameItem(),
+              ListItem.open(
+                title: Text(appLocalizations.options),
+                leading: const GlyphIcon(AppGlyphs.sliders),
+                widget: MitmOptionsView(isAndroid: isAndroid),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 void main() {
   late ProviderContainer container;
@@ -196,10 +229,7 @@ void main() {
         'the MITM group ${isAndroid ? 'says' : 'does not say'} what root adds '
         '${isAndroid ? 'on' : 'off'} Android',
         (tester) async {
-          await pumpView(
-            tester,
-            view: AdvancedConfigView(isAndroid: isAndroid),
-          );
+          await pumpView(tester, view: _MitmTestHost(isAndroid: isAndroid));
 
           expect(
             find.text(currentAppLocalizations.mitmAndroidRootDesc),
@@ -208,13 +238,19 @@ void main() {
         },
       );
     }
+    testWidgets('AdvancedConfigView omits MITM settings', (tester) async {
+      await pumpView(tester, view: const AdvancedConfigView());
+      expect(find.text(currentAppLocalizations.httpsDecryption), findsNothing);
+      expect(find.text(currentAppLocalizations.mitmModules), findsNothing);
+      expect(find.text(currentAppLocalizations.hostname), findsNothing);
+    });
   }
 
   if (rsFeature) {
     testWidgets('turning on asks first and generates a missing certificate', (
       tester,
     ) async {
-      await pumpView(tester, view: const AdvancedConfigView());
+      await pumpView(tester, view: const _MitmTestHost());
 
       await toggleEnable(tester);
       expect(find.text(currentAppLocalizations.mitmEnableTip), findsOneWidget);
@@ -237,7 +273,7 @@ void main() {
       await pumpView(
         tester,
         certificate: _certificate,
-        view: const AdvancedConfigView(),
+        view: const _MitmTestHost(),
       );
 
       await toggleEnable(tester);
@@ -253,7 +289,7 @@ void main() {
     testWidgets('a certificate that fails to generate leaves it off', (
       tester,
     ) async {
-      await pumpView(tester, view: const AdvancedConfigView());
+      await pumpView(tester, view: const _MitmTestHost());
       when(() => core.generateMitmCertificate()).thenAnswer(
         (_) => Future.error(
           const CoreMethodException(code: 'core_error', message: 'disk full'),
@@ -275,7 +311,7 @@ void main() {
         tester,
         certificate: _certificate,
         mitm: const Mitm(enable: true),
-        view: const AdvancedConfigView(),
+        view: const _MitmTestHost(),
       );
 
       await toggleEnable(tester);
@@ -286,31 +322,30 @@ void main() {
   }
 
   if (rsFeature) {
-    testWidgets(
-      'the advanced page lists MITM and opens the rest from options',
-      (tester) async {
-        await pumpView(
-          tester,
-          certificate: _certificate,
-          view: const AdvancedConfigView(),
-        );
+    testWidgets('the MITM section lists MITM and opens the rest from options', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        certificate: _certificate,
+        view: const _MitmTestHost(),
+      );
 
-        for (final label in [
-          currentAppLocalizations.httpsDecryption,
-          currentAppLocalizations.mitmModules,
-          currentAppLocalizations.hostname,
-        ]) {
-          expect(find.text(label), findsOneWidget);
-        }
-        expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
+      for (final label in [
+        currentAppLocalizations.httpsDecryption,
+        currentAppLocalizations.mitmModules,
+        currentAppLocalizations.hostname,
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
 
-        await tester.tap(find.text(currentAppLocalizations.options));
-        await tester.pumpAndSettle();
+      await tester.tap(find.text(currentAppLocalizations.options));
+      await tester.pumpAndSettle();
 
-        expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
-        expect(find.text(_certificate.subject), findsOneWidget);
-      },
-    );
+      expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
+      expect(find.text(_certificate.subject), findsOneWidget);
+    });
   }
 
   group('the certificate row', () {
@@ -661,7 +696,7 @@ void main() {
       await pumpView(
         tester,
         mitm: const Mitm(hostname: ['a.test', 'bad host']),
-        view: const AdvancedConfigView(),
+        view: const _MitmTestHost(),
       );
 
       expect(
@@ -679,7 +714,7 @@ void main() {
 
   if (rsFeature) {
     testWidgets('a hostname entry takes one host', (tester) async {
-      await pumpView(tester, view: const AdvancedConfigView());
+      await pumpView(tester, view: const _MitmTestHost());
 
       await tester.tap(find.text(currentAppLocalizations.hostname));
       await tester.pumpAndSettle();

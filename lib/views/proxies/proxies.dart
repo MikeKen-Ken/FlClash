@@ -128,125 +128,135 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
         ),
       ),
       PopupMenuItem(
-        glyph: AppGlyphs.target,
-        label: 'Connectivity score',
-        checked: connectivitySortEnabled,
-        onPressed: () {
-          final next = !connectivitySortEnabled;
-          unawaited(sortNotifier.setEnabled(next));
-          if (next) {
-            final stats =
-                ref.read(connectivityStatsProvider).asData?.value ??
-                ConnectivityStatsFile.empty;
-            final core = ref.read(coreHandlerProvider);
-            final groups = ref.read(groupsProvider);
-            final customOrder = ref.read(customRegionOrderProvider);
-            unawaited(
-              syncLiveConnectivityOrderToCore(
-                core,
-                groups,
-                stats,
-                customRegionOrder: customOrder,
-              ),
-            );
-          }
-        },
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.dataUsage,
-        label: 'Connectivity stats & regions',
-        onPressed: () {
-          unawaited(
-            BaseNavigator.push<void>(context, const ConnectivityStatsView()),
-          );
-        },
-      ),
-      _optionsMenuItem<int>(
-        glyph: AppGlyphs.clock,
-        label: 'Delay timeout',
-        options: delayTimeoutPresetsMs,
-        value: delayTimeoutMs,
-        textOf: (ms) => '$ms ms',
-        onSelected: (ms) {
-          appSettingNotifier.update(
-            (state) => state.copyWith(delayTestTimeout: ms),
-          );
-        },
-      ),
-      _optionsMenuItem<int>(
         glyph: AppGlyphs.sliders,
-        label: 'Delay concurrency',
-        options: delayConcurrencyPresets,
-        value: delayConcurrency,
-        textOf: (n) => '$n',
-        onSelected: (n) {
-          unawaited(concurrencyNotifier.setConcurrency(n));
-        },
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.bolt,
-        label: 'Close connections & test',
-        onPressed: () {
-          unawaited(_closeConnectionsAndTest());
-        },
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.speed,
-        label: 'Site connectivity test',
-        onPressed: () {
-          unawaited(_runSiteConnectivityTest());
-        },
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.autoCheckUpdate,
-        label: 'Auto-probe active node',
-        checked: monitorSettings.autoProbeEnabled,
-        onPressed: () {
-          unawaited(
-            monitorNotifier.update(
-              autoProbeEnabled: !monitorSettings.autoProbeEnabled,
+        label: 'DIY tools',
+        section: const PopupMenuSection(),
+        subItems: [
+          PopupMenuItem(
+            glyph: AppGlyphs.target,
+            label: 'Connectivity score',
+            checked: connectivitySortEnabled,
+            onPressed: () {
+              final next = !connectivitySortEnabled;
+              unawaited(sortNotifier.setEnabled(next));
+              if (next) {
+                final stats =
+                    ref.read(connectivityStatsProvider).asData?.value ??
+                    ConnectivityStatsFile.empty;
+                final core = ref.read(coreHandlerProvider);
+                final groups = ref.read(groupsProvider);
+                final customOrder = ref.read(customRegionOrderProvider);
+                unawaited(
+                  syncLiveConnectivityOrderToCore(
+                    core,
+                    groups,
+                    stats,
+                    customRegionOrder: customOrder,
+                  ),
+                );
+              }
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.dataUsage,
+            label: 'Connectivity stats & regions',
+            onPressed: () {
+              unawaited(
+                BaseNavigator.push<void>(
+                  context,
+                  const ConnectivityStatsView(),
+                ),
+              );
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.block,
+            label: 'Block Ads',
+            checked: adsBlockEnabled,
+            onPressed: () {
+              unawaited(sessionNotifier.setAdsBlockEnabled(!adsBlockEnabled));
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.wifiOff,
+            label: 'Offline mode',
+            checked: offlineMode,
+            onPressed: () {
+              unawaited(sessionNotifier.setOfflineMode(!offlineMode));
+            },
+          ),
+          _optionsMenuItem<int>(
+            glyph: AppGlyphs.clock,
+            label: 'Delay timeout',
+            options: delayTimeoutPresetsMs,
+            value: delayTimeoutMs,
+            textOf: (ms) => '$ms ms',
+            onSelected: (ms) {
+              appSettingNotifier.update(
+                (state) => state.copyWith(delayTestTimeout: ms),
+              );
+            },
+          ),
+          _optionsMenuItem<int>(
+            glyph: AppGlyphs.sliders,
+            label: 'Delay concurrency',
+            options: delayConcurrencyPresets,
+            value: delayConcurrency,
+            textOf: (n) => '$n',
+            onSelected: (n) {
+              unawaited(concurrencyNotifier.setConcurrency(n));
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.bolt,
+            label: 'Close connections & test',
+            onPressed: () {
+              unawaited(_closeConnectionsAndTest());
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.speed,
+            label: 'Site connectivity test',
+            onPressed: () {
+              unawaited(_runSiteConnectivityTest());
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.autoCheckUpdate,
+            label: 'Auto-probe active node',
+            checked: monitorSettings.autoProbeEnabled,
+            onPressed: () {
+              unawaited(
+                monitorNotifier.update(
+                  autoProbeEnabled: !monitorSettings.autoProbeEnabled,
+                ),
+              );
+            },
+          ),
+          if (monitorSettings.autoProbeEnabled)
+            _optionsMenuItem<int>(
+              glyph: AppGlyphs.clock,
+              label: 'Auto-probe interval',
+              options: autoProbeIntervalPresetsSeconds,
+              value: monitorSettings.intervalSeconds,
+              textOf: (s) => '${s}s',
+              onSelected: (s) {
+                unawaited(monitorNotifier.update(intervalSeconds: s));
+              },
             ),
-          );
-        },
-      ),
-      if (monitorSettings.autoProbeEnabled)
-        _optionsMenuItem<int>(
-          glyph: AppGlyphs.clock,
-          label: 'Auto-probe interval',
-          options: autoProbeIntervalPresetsSeconds,
-          value: monitorSettings.intervalSeconds,
-          textOf: (s) => '${s}s',
-          onSelected: (s) {
-            unawaited(monitorNotifier.update(intervalSeconds: s));
-          },
-        ),
-      PopupMenuItem(
-        glyph: AppGlyphs.info,
-        label: 'Fallback switch alerts',
-        checked: monitorSettings.fallbackNotifyEnabled,
-        onPressed: () {
-          unawaited(
-            monitorNotifier.update(
-              fallbackNotifyEnabled: !monitorSettings.fallbackNotifyEnabled,
-            ),
-          );
-        },
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.block,
-        label: 'Block Ads',
-        checked: adsBlockEnabled,
-        onPressed: () {
-          unawaited(sessionNotifier.setAdsBlockEnabled(!adsBlockEnabled));
-        },
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.wifiOff,
-        label: 'Offline mode',
-        checked: offlineMode,
-        onPressed: () {
-          unawaited(sessionNotifier.setOfflineMode(!offlineMode));
-        },
+          PopupMenuItem(
+            glyph: AppGlyphs.info,
+            label: 'Fallback switch alerts',
+            checked: monitorSettings.fallbackNotifyEnabled,
+            onPressed: () {
+              unawaited(
+                monitorNotifier.update(
+                  fallbackNotifyEnabled: !monitorSettings.fallbackNotifyEnabled,
+                ),
+              );
+            },
+          ),
+        ],
       ),
     ];
   }

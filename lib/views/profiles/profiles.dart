@@ -18,7 +18,6 @@ import 'add.dart';
 import 'edit.dart';
 import 'preview.dart';
 import 'profile_card_diy.dart';
-import 'runtime_yaml_menu.dart';
 
 double get _profileItemHeight {
   final measure = globalState.measure;
@@ -86,14 +85,6 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                   ? 'Update all & merge'
                   : context.appLocalizations.update,
             ),
-            if (hasMergeTarget)
-              IconButtonData(
-                glyph: AppGlyphs.puzzle,
-                onPressed: () {
-                  unawaited(runProfileMergeWithBanner(ref));
-                },
-                tooltip: 'Merge subscriptions',
-              ),
             IconButtonData(
               glyph: AppGlyphs.sort,
               onPressed: () {
@@ -145,13 +136,6 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
           actions: state.profiles.isEmpty || picker
               ? null
               : [
-                  RuntimeYamlQuickMenu(
-                    builder: (open) => IconButton(
-                      tooltip: 'Runtime YAML & LAN Share',
-                      onPressed: open,
-                      icon: const GlyphIcon(AppGlyphs.cloudSync),
-                    ),
-                  ),
                   AddProfileMenu(
                     builder: (open) => IconButton(
                       tooltip: appLocalizations.addProfile,
