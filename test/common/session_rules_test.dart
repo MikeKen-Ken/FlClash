@@ -40,8 +40,20 @@ rules:
     expect(cfa['lan-max-devices'], 2);
 
     final yamlRules = doc['rules'] as List<Object?>;
-    expect(yamlRules.first, 'MATCH,REJECT');
-    expect(yamlRules[1], 'MATCH,PROXY');
+    expect(yamlRules, [
+      'MATCH,REJECT',
+      'DOMAIN-SUFFIX,example.com,DIRECT',
+      'MATCH,PROXY',
+    ]);
+
+    final onlineOut = buildSessionRulesOverlayYaml(
+      baseRuntimeYaml: baseYaml,
+      rules: rules,
+      offlineMode: false,
+    );
+    final onlineDoc = loadPlainYaml(onlineOut) as Map<String, Object?>;
+    final onlineRules = onlineDoc['rules'] as List<Object?>;
+    expect(onlineRules, ['DOMAIN-SUFFIX,example.com,DIRECT', 'MATCH,PROXY']);
   });
 
   test('manages in-memory session rules and offline mode state', () async {

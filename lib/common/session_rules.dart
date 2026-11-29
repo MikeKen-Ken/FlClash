@@ -76,13 +76,22 @@ String buildSessionRulesOverlayYaml({
   }
   root['clash-for-android'] = cfa;
 
-  if (offlineMode) {
+  final sessionLines = <Object?>[for (final r in rules) r.clashRuleLine];
+  if (offlineMode || sessionLines.isNotEmpty) {
     final existingRules = <Object?>[];
     final rawRules = root['rules'];
     if (rawRules is List) {
       existingRules.addAll(rawRules);
     }
-    root['rules'] = <Object?>['MATCH,REJECT', ...existingRules];
+    if (offlineMode) {
+      root['rules'] = <Object?>[
+        'MATCH,REJECT',
+        ...sessionLines,
+        ...existingRules,
+      ];
+    } else {
+      root['rules'] = <Object?>[...sessionLines, ...existingRules];
+    }
   }
   return yaml.encode(root);
 }
