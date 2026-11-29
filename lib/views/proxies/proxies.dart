@@ -44,11 +44,13 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     required bool connectivitySortEnabled,
     required int delayTimeoutMs,
     required int delayConcurrency,
+    required bool offlineMode,
   }) {
     final appLocalizations = context.appLocalizations;
     final sortNotifier = ref.read(connectivitySortEnabledProvider.notifier);
     final appSettingNotifier = ref.read(appSettingProvider.notifier);
     final concurrencyNotifier = ref.read(delayConcurrencyProvider.notifier);
+    final sessionNotifier = ref.read(diySessionProvider.notifier);
     return [
       _optionsMenuItem(
         glyph: AppGlyphs.appsList,
@@ -172,6 +174,14 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
           unawaited(_runSiteConnectivityTest());
         },
       ),
+      PopupMenuItem(
+        glyph: AppGlyphs.wifiOff,
+        label: 'Offline mode',
+        checked: offlineMode,
+        onPressed: () {
+          unawaited(sessionNotifier.setOfflineMode(!offlineMode));
+        },
+      ),
     ];
   }
 
@@ -249,6 +259,9 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
       appSettingProvider.select((state) => state.delayTestTimeout),
     );
     final delayConcurrency = ref.watch(delayConcurrencyProvider);
+    final offlineMode = ref.watch(
+      diySessionProvider.select((state) => state.offlineMode),
+    );
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final picker = widget.picker;
     final primaryAction = _buildPrimaryAction();
@@ -275,6 +288,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               connectivitySortEnabled: connectivitySortEnabled,
               delayTimeoutMs: delayTimeoutMs,
               delayConcurrency: delayConcurrency,
+              offlineMode: offlineMode,
             ),
       title: context.appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),

@@ -1,0 +1,88 @@
+import 'package:fl_clash/common/lan_security.dart';
+import 'package:fl_clash/common/yaml.dart';
+
+const supportedSessionRuleTypes = [
+  'DOMAIN',
+  'DOMAIN-SUFFIX',
+  'DOMAIN-KEYWORD',
+  'IP-CIDR',
+  'PROCESS-NAME',
+];
+
+const defaultSessionRuleTargets = ['DIRECT', 'REJECT', 'PROXY'];
+
+class SessionRule {
+  final String id;
+  final String ruleType;
+  final String payload;
+  final String target;
+
+  const SessionRule({
+    required this.id,
+    required this.ruleType,
+    required this.payload,
+    required this.target,
+  });
+
+  String get clashRuleLine => '$ruleType,$payload,$target';
+
+  Map<String, Object?> toClashJson() {
+    return {
+      'id': id,
+      'rule-type': ruleType,
+      'payload': payload,
+      'target': target,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is SessionRule &&
+        other.id == id &&
+        other.ruleType == ruleType &&
+        other.payload == payload &&
+        other.target == target;
+  }
+
+  @override
+  int get hashCode => Object.hash(id, ruleType, payload, target);
+}
+
+String buildSessionRulesOverlayYaml({
+  required String baseRuntimeYaml,
+  required List<SessionRule> rules,
+  required bool offlineMode,
+  LanDevicePolicy? lanPolicy,
+}) {
+  final parsed = loadPlainYaml(baseRuntimeYaml);
+  final root = <String, Object?>{};
+  if (parsed is Map) {
+    for (final entry in parsed.entries) {
+      root[entry.key.toString()] = entry.value;
+    }
+  }
+  final rawCfa = root['clash-for-android'];
+  final cfa = <String, Object?>{};
+  if (rawCfa is Map) {
+    for (final entry in rawCfa.entries) {
+      cfa[entry.key.toString()] = entry.value;
+    }
+  }
+  cfa['temporary-rules'] = [for (final r in rules) r.toClashJson()];
+  if (lanPolicy != null) {
+    cfa['lan-blocked-devices'] = List<String>.from(lanPolicy.blockedDevices);
+    cfa['lan-max-devices'] = lanPolicy.maxDevices;
+    cfa['lan-over-limit-action'] = lanPolicy.overLimitAction;
+  }
+  root['clash-for-android'] = cfa;
+
+  if (offlineMode) {
+    final existingRules = <Object?>[];
+    final rawRules = root['rules'];
+    if (rawRules is List) {
+      existingRules.addAll(rawRules);
+    }
+    root['rules'] = <Object?>['MATCH,REJECT', ...existingRules];
+  }
+  return yaml.encode(root);
+}

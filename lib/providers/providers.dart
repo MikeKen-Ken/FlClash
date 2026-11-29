@@ -7,6 +7,7 @@ export 'diy_delay.dart';
 export 'diy_lan.dart';
 export 'diy_profiles.dart';
 export 'diy_proxies.dart';
+export 'diy_session.dart';
 export 'diy_sync.dart';
 export 'on_demand.dart';
 export 'route_state.dart';

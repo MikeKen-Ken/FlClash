@@ -12,6 +12,8 @@ import 'package:fl_clash/views/config/network.dart';
 import 'package:fl_clash/views/config/providers.dart';
 import 'package:fl_clash/views/config/scripts.dart';
 import 'package:fl_clash/views/diy/lan_devices.dart';
+import 'package:fl_clash/views/diy/network_health.dart';
+import 'package:fl_clash/views/diy/session_rules.dart';
 import 'package:fl_clash/views/profiles/custom/custom_proxies.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,6 +57,16 @@ class AdvancedConfigView extends ConsumerWidget {
         title: const Text('LAN devices'),
         leading: const GlyphIcon(AppGlyphs.devices),
         widget: const LanDevicesView(),
+      ),
+      ListItem.open(
+        title: const Text('Network health'),
+        leading: const GlyphIcon(AppGlyphs.status),
+        widget: const NetworkHealthView(),
+      ),
+      ListItem.open(
+        title: const Text('Session rules'),
+        leading: const GlyphIcon(AppGlyphs.rules),
+        widget: const SessionRulesView(),
       ),
     ];
     final customItems = [
