@@ -89,7 +89,13 @@ class LanDevicePolicyNotifier extends Notifier<LanDevicePolicy> {
     }
     final setupAction = ref.read(setupActionProvider.notifier);
     final baseYaml = await setupAction.getProfileWithId(profileId);
-    final payload = injectLanPolicyIntoYaml(baseYaml, state);
+    final session = ref.read(diySessionProvider);
+    final payload = buildSessionRulesOverlayYaml(
+      baseRuntimeYaml: baseYaml,
+      rules: session.rules,
+      offlineMode: session.offlineMode,
+      lanPolicy: state,
+    );
     await ref.read(coreHandlerProvider).applyRulesOnly(payload: payload);
   }
 

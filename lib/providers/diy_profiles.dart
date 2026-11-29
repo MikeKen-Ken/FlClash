@@ -146,15 +146,26 @@ class DiyProfilesActionNotifier extends Notifier<bool> {
   }) async {
     final profiles = ref.read(profilesProvider);
     final inclusion = ref.read(mergeInclusionProvider);
-    final targetIndex = profiles.indexWhere(
-      (p) => p.type == ProfileType.file && !isLocalMergeBackupProfile(p),
-    );
-    if (targetIndex == -1) {
+    final currentId = ref.read(currentProfileIdProvider);
+    final current = currentId == null ? null : profiles.getProfile(currentId);
+    Profile? targetProfile;
+    if (current != null &&
+        current.type == ProfileType.file &&
+        !isLocalMergeBackupProfile(current)) {
+      targetProfile = current;
+    } else {
+      for (final item in profiles) {
+        if (item.type == ProfileType.file && !isLocalMergeBackupProfile(item)) {
+          targetProfile = item;
+          break;
+        }
+      }
+    }
+    if (targetProfile == null) {
       throw const MessageException('No local target profile found');
     }
-    final targetProfile = profiles[targetIndex];
     final sourcesProfiles = <Profile>[
-      for (final item in profiles.sublist(targetIndex + 1))
+      for (final item in profiles)
         if (item.type == ProfileType.url && inclusion[item.id] != false) item,
     ];
     if (sourcesProfiles.isEmpty) {
@@ -187,6 +198,25 @@ class DiyProfilesActionNotifier extends Notifier<bool> {
       stats: stats,
     );
 
+    final core = ref.read(coreHandlerProvider);
+    final mergedBytes = Uint8List.fromList(utf8.encode(merged.yaml));
+    final tempFile = File(await appPath.tempFilePath);
+    await tempFile.parent.create(recursive: true);
+    await tempFile.writeAsBytes(mergedBytes, flush: true);
+    try {
+      final issue = await core.validateProfile(
+        tempFile.path,
+        targetProfile.ageSecretKey,
+      );
+      if (issue != null) {
+        throw MessageException(issue);
+      }
+    } finally {
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+    }
+
     final rotation = planLocalBackupRotation(ref.read(profilesProvider));
     final profilesAction = ref.read(profilesActionProvider.notifier);
     final profilesNotifier = ref.read(profilesProvider.notifier);
@@ -212,10 +242,9 @@ class DiyProfilesActionNotifier extends Notifier<bool> {
     await backupFile.writeAsString(targetRaw, flush: true);
     profilesNotifier.put(backup.copyWith(lastUpdateDate: DateTime.now()));
 
-    final core = ref.read(coreHandlerProvider);
     final updatedTarget = await targetProfile.saveFile(
-      Uint8List.fromList(utf8.encode(merged.yaml)),
-      validate: (path, key) => core.validateProfile(path, key),
+      mergedBytes,
+      validate: (_, _) async => null,
     );
     profilesNotifier.put(updatedTarget);
     if (updatedTarget.id == ref.read(currentProfileIdProvider)) {
