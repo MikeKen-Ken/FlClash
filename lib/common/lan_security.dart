@@ -136,11 +136,13 @@ class LanDevicePolicy {
   }
 
   @override
-  int get hashCode => Object.hash(
-    maxDevices,
-    overLimitAction,
-    Object.hashAll(blockedDevices),
-  );
+  int get hashCode {
+    return Object.hash(
+      maxDevices,
+      overLimitAction,
+      Object.hashAll(blockedDevices),
+    );
+  }
 }
 
 List<String> extractRemoteLanDeviceIps(
