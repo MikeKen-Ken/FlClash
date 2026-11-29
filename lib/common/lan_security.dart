@@ -79,9 +79,10 @@ class LanDevicePolicy {
 
   factory LanDevicePolicy.fromJson(Map<String, dynamic> json) {
     final rawAction = json['overLimitAction'] as String? ?? 'reject';
-    final action = lanOverLimitActions.contains(rawAction)
-        ? rawAction
-        : 'reject';
+    var action = 'reject';
+    if (lanOverLimitActions.contains(rawAction)) {
+      action = rawAction;
+    }
     final rawBlocked = json['blockedDevices'] as List? ?? const [];
     final blocked = <String>[];
     for (final item in rawBlocked) {
@@ -167,13 +168,19 @@ List<String> extractRemoteLanDeviceIps(
 
 String injectLanPolicyIntoYaml(String baseRuntimeYaml, LanDevicePolicy policy) {
   final parsed = loadPlainYaml(baseRuntimeYaml);
-  final root = parsed is Map
-      ? Map<String, Object?>.from(parsed)
-      : <String, Object?>{};
+  final root = <String, Object?>{};
+  if (parsed is Map) {
+    for (final entry in parsed.entries) {
+      root[entry.key.toString()] = entry.value;
+    }
+  }
   final rawCfa = root['clash-for-android'];
-  final cfa = rawCfa is Map
-      ? Map<String, Object?>.from(rawCfa)
-      : <String, Object?>{};
+  final cfa = <String, Object?>{};
+  if (rawCfa is Map) {
+    for (final entry in rawCfa.entries) {
+      cfa[entry.key.toString()] = entry.value;
+    }
+  }
   cfa['lan-blocked-devices'] = List<String>.from(policy.blockedDevices);
   cfa['lan-max-devices'] = policy.maxDevices;
   cfa['lan-over-limit-action'] = policy.overLimitAction;

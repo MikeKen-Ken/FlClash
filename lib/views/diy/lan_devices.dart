@@ -71,7 +71,7 @@ class _LanDevicesViewState extends ConsumerState<LanDevicesView> {
           onPressed: () {
             unawaited(_refreshDevices());
           },
-          tooltip: context.appLocalizations.refresh,
+          tooltip: 'Refresh',
           isLoading: _loading,
         ),
       ],

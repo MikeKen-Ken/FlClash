@@ -48,9 +48,7 @@ List<String> sortLanShareAddresses(Iterable<String> ips) {
 }
 
 List<String> buildLanShareUrls(Iterable<String> ips, int port, String token) {
-  return [
-    for (final ip in ips) 'http://$ip:$port/$token/runtime.yaml',
-  ];
+  return [for (final ip in ips) 'http://$ip:$port/$token/runtime.yaml'];
 }
 
 String _randomToken([math.Random? random]) {
@@ -115,10 +113,8 @@ class RuntimeLanShareServer {
     await stop();
     final bytes = utf8.encode(yamlContent);
     final token = _randomToken();
-    final server = await HttpServer.bind(
-      bindAddress ?? InternetAddress.anyIPv4,
-      0,
-    );
+    final bindTarget = bindAddress ?? InternetAddress.anyIPv4;
+    final server = await HttpServer.bind(bindTarget, 0);
     _server = server;
     final expectedPath = '/$token/runtime.yaml';
     server.listen((request) async {
